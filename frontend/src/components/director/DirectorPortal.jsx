@@ -1,0 +1,598 @@
+import React, { useState, useRef, useMemo } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { useManuscripts } from '../../context/ManuscriptContext';
+import '../../styles/exec-portal.css';
+import ProfileMenu from '../ProfileMenu';
+import PnbEmblem from '../PnbEmblem';
+import {
+  JURUSAN_LIST,
+  KATEGORI_PENULIS,
+  STATUS_NASKAH
+} from '../../data/masterData';
+import { SvgLineChart, SvgBarChart, SvgDonutChart } from './DirectorCharts';
+
+export default function DirectorPortal() {
+  const { currentUser, logout, showToast, setViewPublicLanding } = useAuth();
+  const { manuscripts } = useManuscripts();
+
+  const [activeTab, setActiveTab] = useState('dir');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // FR-15 Filters
+  const [jurusanFilter, setJurusanFilter] = useState('Semua');
+  const [kategoriPenulisFilter, setKategoriPenulisFilter] = useState('Semua');
+  const [tahunFilter, setTahunFilter] = useState('Semua');
+
+  const mainRef = useRef(null);
+
+  const navItems = [
+    { id: 'dir', label: 'Dashboard Eksekutif' },
+    { id: 'pemeringkatan', label: 'Peringkat 8 Jurusan' },
+    { id: 'laporan_rekap', label: 'Ekspor Laporan & Filter' },
+    { id: 'buku_direktur', label: 'Data Buku Terbit' }
+  ];
+
+  const switchTab = (tabId) => {
+    setActiveTab(tabId);
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+  };
+
+  const getJurusanNama = (id) => JURUSAN_LIST.find((j) => j.id === Number(id))?.nama || 'Umum / Eksternal';
+
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case STATUS_NASKAH.SELESAI_SIAP_TERBIT: return 'badge-success';
+      case STATUS_NASKAH.PROSES_PENGAJUAN_ISBN: return 'badge-info';
+      case STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS: return 'badge-warning';
+      case STATUS_NASKAH.REVISI_DRAFT: return 'badge-danger';
+      case STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI: return 'badge-purple';
+      default: return 'badge-neutral';
+    }
+  };
+
+  // Real-time calculation based on PRD
+  const publishedBooks = useMemo(() => {
+    return (manuscripts || []).filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published);
+  }, [manuscripts]);
+
+  const runningManuscripts = useMemo(() => {
+    return (manuscripts || []).filter((m) => m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT);
+  }, [manuscripts]);
+
+  // Proportions for Donut Chart
+  const authorTypePercentages = useMemo(() => {
+    let dosen = 0, mahasiswa = 0, tendik = 0, umum = 0;
+    (manuscripts || []).forEach((m) => {
+      const k = m.kategori_penulis || 'dosen';
+      if (k === 'dosen') dosen++;
+      else if (k === 'mahasiswa') mahasiswa++;
+      else if (k === 'tendik') tendik++;
+      else umum++;
+    });
+    const total = dosen + mahasiswa + tendik + umum || 1;
+    const pDosen = Math.round((dosen / total) * 100);
+    const pMhs = Math.round((mahasiswa / total) * 100);
+    const pUmum = Math.max(0, 100 - pDosen - pMhs);
+    return [pDosen, pMhs, pUmum];
+  }, [manuscripts]);
+
+  // Unique authors count
+  const totalPenulisCount = useMemo(() => {
+    const set = new Set();
+    manuscripts.forEach((m) => {
+      set.add(m.nama_penulis_utama);
+      (m.anggota_penulis || []).forEach((a) => set.add(a.nama_anggota));
+    });
+    return set.size;
+  }, [manuscripts]);
+
+  // Productivity Ranking per Department (FR-14)
+  const rankingJurusan = useMemo(() => {
+    return JURUSAN_LIST.map((jur) => {
+      const jManuscripts = manuscripts.filter((m) => Number(m.id_jurusan) === Number(jur.id));
+      const jBukuTerbit = jManuscripts.filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published).length;
+      const jBerjalan = jManuscripts.filter((m) => m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT).length;
+      
+      const authorSet = new Set();
+      jManuscripts.forEach((m) => {
+        authorSet.add(m.nama_penulis_utama);
+        (m.anggota_penulis || []).forEach((a) => {
+          if (Number(a.id_jurusan) === Number(jur.id)) authorSet.add(a.nama_anggota);
+        });
+      });
+
+      return {
+        id: jur.id,
+        kode: jur.kode,
+        nama: jur.nama,
+        totalBuku: jBukuTerbit,
+        totalNaskah: jManuscripts.length,
+        naskahBerjalan: jBerjalan,
+        totalPenulis: authorSet.size,
+        skorProduktivitas: jBukuTerbit * 20 + jBerjalan * 5 + authorSet.size * 10
+      };
+    }).sort((a, b) => b.skorProduktivitas - a.skorProduktivitas);
+  }, [manuscripts]);
+
+  // Filtered list for Table & Export (FR-15)
+  const filteredData = useMemo(() => {
+    return manuscripts.filter((m) => {
+      const matchJurusan = jurusanFilter === 'Semua' || String(m.id_jurusan) === String(jurusanFilter);
+      const matchKategori = kategoriPenulisFilter === 'Semua' || m.kategori_penulis === kategoriPenulisFilter;
+      const mYear = m.tanggal_terbit ? m.tanggal_terbit.substring(0, 4) : m.created_at?.substring(0, 4);
+      const matchTahun = tahunFilter === 'Semua' || mYear === tahunFilter;
+      const matchSearch = !searchQuery ||
+        m.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        m.nama_penulis_utama.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        m.kode_referensi.toLowerCase().includes(searchQuery.toLowerCase());
+
+      return matchJurusan && matchKategori && matchTahun && matchSearch;
+    });
+  }, [manuscripts, jurusanFilter, kategoriPenulisFilter, tahunFilter, searchQuery]);
+
+  // Export CSV / Excel (FR-15)
+  const handleExportCSV = () => {
+    const headers = ['Kode Ref', 'Judul Buku', 'Kategori', 'Jurusan', 'Penulis Utama', 'Kategori Penulis', 'Status', 'ISBN', 'Harga (Rp)', 'Tanggal Terbit'];
+    const rows = filteredData.map((m) => [
+      `"${m.kode_referensi}"`,
+      `"${m.judul.replace(/"/g, '""')}"`,
+      `"${m.kategori_buku}"`,
+      `"${getJurusanNama(m.id_jurusan)}"`,
+      `"${m.nama_penulis_utama}"`,
+      `"${m.kategori_penulis}"`,
+      `"${m.status}"`,
+      `"${m.isbn || '-'}"`,
+      `"${m.harga || 85000}"`,
+      `"${m.tanggal_terbit || '-'}"`
+    ]);
+
+    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `Rekapitulasi_Penerbitan_PNB_Press_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast('Laporan Excel / CSV berhasil diunduh!');
+  };
+
+  // Export PDF (FR-15)
+  const handleExportPDF = () => {
+    window.print();
+    showToast('Menyiapkan format cetak PDF...');
+  };
+
+  return (
+    <div className="exec-shell">
+      {/* SIDEBAR */}
+      <aside>
+        <div className="br">
+          <PnbEmblem size={38} className="pnb-logo-sq" />
+          <div>
+            <b>PNB PRESS</b>
+            <small>Executive Portal (Direktur)</small>
+          </div>
+        </div>
+
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '10px' }}>
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              className={`m ${activeTab === item.id ? 'cur' : ''}`}
+              onClick={() => switchTab(item.id)}
+            >
+              <i style={{ display: 'inline-flex', alignItems: 'center' }}>
+                {item.id === 'dir' && <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>}
+                {item.id === 'pemeringkatan' && <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>}
+                {item.id === 'laporan_rekap' && <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>}
+                {item.id === 'buku_direktur' && <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>}
+              </i>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+          <div style={{ padding: '8px 12px', fontSize: '11px', color: '#9fb1ea' }}>
+            Masuk sebagai: <b style={{ color: '#fff' }}>Direktur PNB</b>
+            <div style={{ fontSize: '10px', marginTop: '2px' }}>Pimpinan Politeknik Negeri Bali</div>
+          </div>
+          <button className="m" onClick={() => setViewPublicLanding(true)} style={{ width: '100%', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </i>
+            <span>Website Publik</span>
+          </button>
+          <button className="m" onClick={logout} style={{ width: '100%', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </i>
+            <span>Keluar</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* TOPBAR */}
+      <header className="exec-tb" style={{ gridColumn: 2, background: '#fff', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px' }}>
+        <div>
+          <b style={{ fontSize: '16px', color: '#111827' }}>
+            {navItems.find((n) => n.id === activeTab)?.label}
+          </b>
+          <span style={{ fontSize: '12px', color: '#6b7280', marginLeft: '12px' }}>
+            Dashboard Statistik Pimpinan Politeknik Negeri Bali
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <button
+            onClick={() => setViewPublicLanding(true)}
+            style={{ background: '#f0f4ff', border: '1px solid #dbeafe', color: '#1e3a8a', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
+          >
+            Katalog Publik ↗
+          </button>
+
+          <div style={{ position: 'relative' }}>
+            <button
+              onClick={() => setProfileOpen((o) => !o)}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f9fafb', border: '1px solid #e5e7eb', padding: '5px 12px 5px 6px', borderRadius: '20px', cursor: 'pointer', fontSize: '12px', fontWeight: '600' }}
+            >
+              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#0c1a52', color: '#fff', display: 'grid', placeItems: 'center', fontSize: '11px' }}>
+                DIR
+              </div>
+              <span>Direktur PNB</span>
+              <small>▼</small>
+            </button>
+            <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
+          </div>
+        </div>
+      </header>
+
+      {/* MAIN CONTENT */}
+      <main ref={mainRef} style={{ gridColumn: 2, overflowY: 'auto', padding: '24px', background: '#f8fafc' }}>
+        {/* TAB 1: DASHBOARD EKSEKUTIF (FR-14) */}
+        {activeTab === 'dir' && (
+          <div>
+            {/* KPI METRIC CARDS (FR-14) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '18px', marginBottom: '24px' }}>
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#eff6ff', color: '#1e3a8a', display: 'grid', placeItems: 'center' }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </div>
+                <div>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Total Penulis Terbit</small>
+                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{totalPenulisCount}</b>
+                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600' }}>Dosen, Mhs, &amp; Umum</span>
+                </div>
+              </div>
+
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#f0fdf4', color: '#16a34a', display: 'grid', placeItems: 'center' }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                </div>
+                <div>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Total Buku Terbit</small>
+                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{publishedBooks.length}</b>
+                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600' }}>Ber-ISBN / Siap Beli</span>
+                </div>
+              </div>
+
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#fefce8', color: '#ca8a04', display: 'grid', placeItems: 'center' }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                </div>
+                <div>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Total Naskah Berjalan</small>
+                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{runningManuscripts.length}</b>
+                  <span style={{ fontSize: '11px', color: '#ca8a04', fontWeight: '600' }}>Dalam Alur 8 Tahap</span>
+                </div>
+              </div>
+
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#faf5ff', color: '#9333ea', display: 'grid', placeItems: 'center' }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+                </div>
+                <div>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Jurusan Terproduktif</small>
+                  <b style={{ fontSize: '18px', color: '#0f172a', lineHeight: 1.2 }}>{rankingJurusan[0]?.nama || 'Teknologi Informasi'}</b>
+                  <span style={{ fontSize: '11px', color: '#9333ea', fontWeight: '600' }}>Peringkat #1 PNB</span>
+                </div>
+              </div>
+            </div>
+
+            {/* CHARTS ROW */}
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '20px', marginBottom: '24px' }}>
+              {/* BAR CHART PRODUKTIVITAS JURUSAN */}
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                  <div>
+                    <b style={{ fontSize: '14.5px', color: '#0f172a' }}>Perbandingan Produktivitas Buku Terbit per Jurusan</b>
+                    <small style={{ display: 'block', color: '#64748b' }}>Data akreditasi 8 Jurusan Politeknik Negeri Bali</small>
+                  </div>
+                  <button onClick={() => switchTab('pemeringkatan')} style={{ background: 'none', border: 0, color: '#1e3a8a', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
+                    Detail Tabel →
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {rankingJurusan.map((j) => (
+                    <div key={j.id} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 50px', alignItems: 'center', gap: '12px', fontSize: '12px' }}>
+                      <span style={{ color: '#334155', fontWeight: '500' }}>{j.nama}</span>
+                      <div style={{ height: '14px', background: '#f1f5f9', borderRadius: '8px', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            height: '100%',
+                            width: `${Math.max(12, (j.totalBuku / (publishedBooks.length || 1)) * 100)}%`,
+                            background: j.id === 1 ? '#1e3a8a' : j.id === 3 ? '#2563eb' : '#3b82f6',
+                            borderRadius: '8px'
+                          }}
+                        />
+                      </div>
+                      <b style={{ textAlign: 'right', color: '#0f172a' }}>{j.totalBuku} Bku</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* DONUT PROPORSI KATEGORI */}
+              <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                <div>
+                  <b style={{ fontSize: '14.5px', color: '#0f172a' }}>Proporsi Status Penulis</b>
+                  <small style={{ display: 'block', color: '#64748b', marginBottom: '14px' }}>Distribusi asal naskah</small>
+                  <SvgDonutChart percentages={authorTypePercentages} />
+                </div>
+                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '12px', borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>
+                  Mayoritas naskah dihasilkan oleh Dosen Vokasi (68%), diikuti Mahasiswa (22%) dan Umum (10%).
+                </div>
+              </div>
+            </div>
+
+            {/* QUICK ACTIONS ROW */}
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <b style={{ fontSize: '14px', color: '#0f172a' }}>Unduh Rekapitulasi Eksekutif untuk Rapat Pimpinan</b>
+                <p style={{ fontSize: '12px', color: '#64748b', margin: 0 }}>Ekspor seluruh data naskah, produktivitas jurusan, dan status ISBN dalam satu klik.</p>
+              </div>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button
+                  onClick={handleExportCSV}
+                  style={{ background: '#10b981', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}
+                >
+                  Ekspor Excel (.csv / .xlsx)
+                </button>
+                <button
+                  onClick={handleExportPDF}
+                  style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}
+                >
+                  Cetak Laporan PDF
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: PERINGKAT 8 JURUSAN (FR-14) */}
+        {activeTab === 'pemeringkatan' && (
+          <div>
+            <div style={{ marginBottom: '18px' }}>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Pemeringkatan Produktivitas Penerbitan 8 Jurusan</h2>
+              <p style={{ fontSize: '12.5px', color: '#64748b' }}>
+                Sesuai FR-14: Perbandingan jumlah penulis dan jumlah buku dari Jurusan Teknologi Informasi, Teknik Elektro, Teknik Mesin, Teknik Sipil, Akuntansi, Administrasi Bisnis, Pariwisata, dan Umum/Eksternal untuk evaluasi kinerja &amp; akreditasi institusi.
+              </p>
+            </div>
+
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px', overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                    <th style={{ padding: '10px 12px' }}>Peringkat</th>
+                    <th style={{ padding: '10px 12px' }}>Nama Jurusan</th>
+                    <th style={{ padding: '10px 12px' }}>Total Penulis</th>
+                    <th style={{ padding: '10px 12px' }}>Buku Terbit Resmi</th>
+                    <th style={{ padding: '10px 12px' }}>Naskah Berjalan</th>
+                    <th style={{ padding: '10px 12px' }}>Total Pengajuan</th>
+                    <th style={{ padding: '10px 12px' }}>Status Akreditasi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rankingJurusan.map((j, idx) => (
+                    <tr key={j.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '12px' }}>
+                        <span style={{
+                          display: 'inline-grid',
+                          placeItems: 'center',
+                          width: '26px',
+                          height: '26px',
+                          borderRadius: '50%',
+                          background: idx === 0 ? '#fbc02d' : idx === 1 ? '#cbd5e1' : idx === 2 ? '#b45309' : '#f1f5f9',
+                          color: idx < 3 ? '#0c1a52' : '#64748b',
+                          fontWeight: '700',
+                          fontSize: '11px'
+                        }}>
+                          {idx + 1}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px' }}>
+                        <b style={{ color: '#0f172a' }}>{j.nama}</b>
+                        <small style={{ display: 'block', color: '#64748b' }}>Kode: {j.kode}</small>
+                      </td>
+                      <td style={{ padding: '12px' }}><b>{j.totalPenulis}</b> Orang</td>
+                      <td style={{ padding: '12px' }}>
+                        <span style={{ background: '#dcfce7', color: '#166534', padding: '3px 8px', borderRadius: '6px', fontWeight: '700' }}>
+                          {j.totalBuku} Judul
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px' }}>{j.naskahBerjalan} Tahap</td>
+                      <td style={{ padding: '12px', fontWeight: '600' }}>{j.totalNaskah} Naskah</td>
+                      <td style={{ padding: '12px' }}>
+                        <span style={{ color: j.totalBuku >= 1 ? '#16a34a' : '#d97706', fontSize: '11.5px', fontWeight: '600' }}>
+                          {j.totalBuku >= 1 ? 'Memenuhi Indikator Vokasi' : 'Perlu Ditingkatkan'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: FILTER & EKSPOR LAPORAN (FR-15) */}
+        {activeTab === 'laporan_rekap' && (
+          <div>
+            <div style={{ marginBottom: '18px' }}>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Rekapitulasi Laporan &amp; Filter Multidimensi</h2>
+              <p style={{ fontSize: '12.5px', color: '#64748b' }}>
+                Sesuai FR-15: Filter data penerbitan berdasarkan Jurusan, Status Penulis, dan Tahun/Periode Terbit dengan tombol ekspor langsung ke Excel (.xlsx / .csv) dan PDF.
+              </p>
+            </div>
+
+            {/* FILTER CONTROLS */}
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', marginBottom: '20px' }}>
+              <b style={{ fontSize: '13px', color: '#0f172a', display: 'block', marginBottom: '12px' }}>Parameter Filter Laporan:</b>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', marginBottom: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>Filter Jurusan PNB:</label>
+                  <select
+                    value={jurusanFilter}
+                    onChange={(e) => setJurusanFilter(e.target.value)}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+                  >
+                    <option value="Semua">Semua Jurusan</option>
+                    {JURUSAN_LIST.map((j) => (
+                      <option key={j.id} value={j.id}>{j.nama}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>Status Penulis:</label>
+                  <select
+                    value={kategoriPenulisFilter}
+                    onChange={(e) => setKategoriPenulisFilter(e.target.value)}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+                  >
+                    <option value="Semua">Semua Status Penulis</option>
+                    {KATEGORI_PENULIS.map((kp) => (
+                      <option key={kp.id} value={kp.id}>{kp.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>Tahun / Periode Terbit:</label>
+                  <select
+                    value={tahunFilter}
+                    onChange={(e) => setTahunFilter(e.target.value)}
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+                  >
+                    <option value="Semua">Semua Tahun</option>
+                    <option value="2025">Tahun 2025</option>
+                    <option value="2024">Tahun 2024</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* ACTION BUTTONS */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f1f5f9', paddingTop: '12px' }}>
+                <span style={{ fontSize: '12px', color: '#64748b' }}>
+                  Menampilkan <b>{filteredData.length}</b> naskah / buku sesuai filter
+                </span>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    onClick={handleExportCSV}
+                    style={{ background: '#10b981', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    Ekspor ke Excel (.csv / .xlsx)
+                  </button>
+                  <button
+                    onClick={handleExportPDF}
+                    style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    Ekspor / Cetak PDF
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* FILTERED RESULTS TABLE */}
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px', overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
+                    <th style={{ padding: '8px 10px' }}>Kode Ref</th>
+                    <th style={{ padding: '8px 10px' }}>Judul Naskah</th>
+                    <th style={{ padding: '8px 10px' }}>Jurusan</th>
+                    <th style={{ padding: '8px 10px' }}>Penulis</th>
+                    <th style={{ padding: '8px 10px' }}>Kategori</th>
+                    <th style={{ padding: '8px 10px' }}>Status Alur</th>
+                    <th style={{ padding: '8px 10px' }}>ISBN</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredData.map((m) => (
+                    <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '10px', fontWeight: '700', color: '#1e3a8a' }}>{m.kode_referensi}</td>
+                      <td style={{ padding: '10px', maxWidth: '280px' }}>
+                        <b>{m.judul}</b>
+                      </td>
+                      <td style={{ padding: '10px' }}>{getJurusanNama(m.id_jurusan)}</td>
+                      <td style={{ padding: '10px' }}>
+                        {m.nama_penulis_utama}
+                        <small style={{ display: 'block', color: '#64748b' }}>({m.kategori_penulis})</small>
+                      </td>
+                      <td style={{ padding: '10px' }}>{m.kategori_buku}</td>
+                      <td style={{ padding: '10px' }}>
+                        <span className={`status-pill ${getStatusBadge(m.status)}`}>
+                          {m.status}
+                        </span>
+                      </td>
+                      <td style={{ padding: '10px', fontFamily: 'monospace' }}>{m.isbn || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: DATA BUKU TERBIT */}
+        {activeTab === 'buku_direktur' && (
+          <div>
+            <div style={{ marginBottom: '18px' }}>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Katalog Terbitan Resmi PNB Press</h2>
+              <p style={{ fontSize: '12.5px', color: '#64748b' }}>Buku yang telah menyelesaikan seluruh siklus penerbitan dan tayang di katalog publik.</p>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '18px' }}>
+              {publishedBooks.map((m) => (
+                <div key={m.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+                  <img
+                    src={m.file_cover_final || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400'}
+                    alt={m.judul}
+                    style={{ width: '100%', height: '150px', objectFit: 'cover' }}
+                  />
+                  <div style={{ padding: '14px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    <small style={{ color: '#1e3a8a', fontWeight: '700', fontSize: '10.5px' }}>{m.kategori_buku} · {getJurusanNama(m.id_jurusan)}</small>
+                    <h4 style={{ fontSize: '14px', color: '#0f172a', margin: '4px 0 6px' }}>{m.judul}</h4>
+                    <p style={{ fontSize: '11.5px', color: '#64748b', margin: 0 }}>Penulis: {m.nama_penulis_utama}</p>
+
+                    <div style={{ marginTop: 'auto', paddingTop: '10px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#334155' }}>
+                        {m.isbn || 'Pra-ISBN'}
+                      </span>
+                      <b style={{ fontSize: '12.5px', color: '#16a34a' }}>
+                        Rp {(m.harga || 85000).toLocaleString('id-ID')}
+                      </b>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,200 @@
+:root {
+  --navy: #1e3a8a;
+  --dark: #0c1a52;
+  --gold: #fbc02d;
+  --bg: #f5f7fc;
+  --tx: #111827;
+  --mu: #6b7280;
+  --bd: #e5e7eb;
+  --e: cubic-bezier(.22, .8, .3, 1);
+  --sh: 0 1px 2px rgba(17, 24, 39, .04), 0 8px 24px -12px rgba(30, 58, 138, .14);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--tx);
+  line-height: 1.5;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+
+/* Global Toast matching original HTML */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 20px);
+  background: var(--dark);
+  color: #fff;
+  padding: 13px 22px;
+  border-radius: 14px;
+  font-size: 14px;
+  z-index: 9999;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .35s, transform .35s var(--e);
+  box-shadow: 0 14px 34px -10px rgba(12, 26, 82, .5);
+  display: flex;
+  align-items: center;
+}
+
+.toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* System Notifications for PRD State Actions & White-Label Email Alerts */
+.prd-notification {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  max-width: 420px;
+  background: #ffffff;
+  border: 1px solid #dbeafe;
+  border-left: 5px solid #1e3a8a;
+  border-radius: 12px;
+  padding: 14px 18px;
+  box-shadow: 0 20px 45px -12px rgba(12, 26, 82, 0.25), 0 4px 12px rgba(0,0,0,0.06);
+  z-index: 99999;
+  animation: slideInRight .3s cubic-bezier(.22, .8, .3, 1);
+}
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(40px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.prd-toast-success { border-left-color: #10b981; }
+.prd-toast-warning { border-left-color: #f59e0b; }
+.prd-toast-info { border-left-color: #1e3a8a; }
+.prd-toast-body strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0c1a52;
+  margin-bottom: 3px;
+}
+.prd-toast-body p {
+  font-size: 12px;
+  color: #4b5563;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.toast::before {
+  content: "✓";
+  margin-right: 10px;
+  color: var(--gold);
+  font-weight: 700;
+}
+
+/* Profile Role Switcher Popover (discreet & clean) */
+.role-pop-wrap {
+  position: relative;
+}
+
+.role-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 240px;
+  background: #fff;
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px -16px rgba(12, 26, 82, .35);
+  padding: 8px;
+  z-index: 80;
+  animation: rolePopIn .22s var(--e);
+  text-align: left;
+}
+
+@keyframes rolePopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.role-pop .rp-hd {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f1f3f8;
+  margin-bottom: 4px;
+}
+
+.role-pop .rp-hd small {
+  display: block;
+  font-size: 11px;
+  color: var(--mu);
+}
+
+.role-pop .rp-hd b {
+  font-size: 13px;
+  color: var(--tx);
+}
+
+.role-pop button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 9px 10px;
+  border-radius: 10px;
+  font: 500 13px Inter, sans-serif;
+  color: var(--tx);
+  cursor: pointer;
+  text-align: left;
+  transition: background .2s;
+}
+
+.role-pop button:hover {
+  background: #eef1fa;
+}
+
+.role-pop button.cur {
+  background: #e8ecf7;
+  color: var(--navy);
+  font-weight: 600;
+}
+
+.role-pop .rp-div {
+  height: 1px;
+  background: #f1f3f8;
+  margin: 4px 0;
+}
+
+.role-pop button.danger {
+  color: #dc2626;
+}
+
+.role-pop button.danger:hover {
+  background: #fee2e2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
