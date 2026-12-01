@@ -1,19 +1,10 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth, ROLES } from '../../context/AuthContext';
 import { useManuscripts } from '../../context/ManuscriptContext';
 import '../../styles/author-landing.css';
 import PnbEmblem from '../PnbEmblem';
+import FloatingChatbot from '../FloatingChatbot';
 import { JURUSAN_LIST } from '../../data/masterData';
-
-const KB = [
-  [/halo|hai|hi\b/, "Halo! Ada yang bisa saya bantu seputar penerbitan buku di PNB Press?"],
-  [/isbn/, "PNB Press membantu pengurusan ISBN sesuai standar bibliografi Perpusnas RI. Ajukan naskah lebih dulu, lalu tim editorial dan mitra akan memprosesnya."],
-  [/naskah|ajukan|terbit/, "Klik tombol 'Ajukan Naskah Baru', isi formulir dan anggota tim jika ada, lalu sistem AI kami akan melakukan pengecekan awal otomatis."],
-  [/mitra|deepublish/, "PNB Press bekerjasama dengan Mitra Penerbitan & Percetakan Deepublish untuk tata letak profesional, desain sampul, dan pencetakan berkualitas tinggi."],
-  [/template|panduan|docx/, "Format naskah mentah didukung dalam ekstensi .docx dan .pdf."],
-  [/beli|wa|whatsapp|pesan/, "Untuk membeli buku, cukup klik tombol 'Beli via WA' pada buku yang diinginkan. Pesan otomatis berisi judul dan kode referensi buku akan langsung terisi!"],
-  [/kontak|alamat|email|lokasi/, "Kampus PNB Bukit Jimbaran, Kuta Selatan, Badung, Bali - 80364. Email: press@pnb.ac.id."]
-];
 
 const FAQ_ITEMS = [
   {
@@ -60,16 +51,6 @@ export default function AuthorLanding() {
   const [activeNav, setActiveNav] = useState(0);
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // Chatbot state
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState([
-    { text: "Halo! Saya asisten cerdas PNB Press. Ada yang bisa saya bantu seputar katalog atau alur penerbitan?", isMe: false }
-  ]);
-  const [isTyping, setIsTyping] = useState(false);
-  const [chatInput, setChatInput] = useState('');
-  const chatMessagesRef = useRef(null);
-  const chatInputRef = useRef(null);
 
   const categories = [
     "Semua Kategori",
@@ -162,33 +143,6 @@ export default function AuthorLanding() {
       observer.disconnect();
     };
   }, [filteredBooks]);
-
-  useEffect(() => {
-    if (chatMessagesRef.current) {
-      chatMessagesRef.current.scrollTop = chatMessagesRef.current.scrollHeight;
-    }
-  }, [chatMessages, isTyping]);
-
-  const ask = (q) => {
-    const query = (q || chatInput).trim();
-    if (!query) return;
-    setChatMessages((prev) => [...prev, { text: query, isMe: true }]);
-    setChatInput('');
-    setIsTyping(true);
-
-    setTimeout(() => {
-      const lower = query.toLowerCase();
-      let answer = "Terima kasih atas pertanyaan Anda. Untuk informasi lebih mendalam mengenai penerbitan atau pemesanan buku, silakan hubungi Sekretariat PNB Press melalui email press@pnb.ac.id atau tekan tombol Beli via WA pada katalog kami.";
-      for (const [pattern, reply] of KB) {
-        if (pattern.test(lower)) {
-          answer = reply;
-          break;
-        }
-      }
-      setIsTyping(false);
-      setChatMessages((prev) => [...prev, { text: answer, isMe: false }]);
-    }, 600);
-  };
 
   // WhatsApp Buy Link Generator (FR-13)
   const getWhatsAppBuyLink = (book) => {
@@ -294,7 +248,7 @@ export default function AuthorLanding() {
                   <span>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                   </span>
-                  Halaman Login Utama
+                  Login / Daftar Penulis Mandiri
                 </button>
               </div>
             </div>
@@ -826,7 +780,14 @@ export default function AuthorLanding() {
                 <h3 style={{ fontSize: '18px', color: '#111827', margin: '8px 0 4px', lineHeight: 1.3 }}>
                   {selectedBook.judul}
                 </h3>
-                <small style={{ color: '#4b5563' }}>Penulis Utama: <b>{selectedBook.nama_penulis_utama}</b></small>
+                <small style={{ color: '#4b5563', display: 'block' }}>
+                  Penulis Utama: <b>{selectedBook.nama_penulis_utama}</b>
+                </small>
+                {selectedBook.anggota_penulis?.length > 0 && (
+                  <small style={{ color: '#6b7280', display: 'block', marginTop: '2px' }}>
+                    Tim Penulis: {selectedBook.anggota_penulis.map((a) => a.nama_anggota).join(', ')}
+                  </small>
+                )}
               </div>
               <button
                 onClick={() => setSelectedBook(null)}
@@ -841,7 +802,7 @@ export default function AuthorLanding() {
                 <div><span style={{ color: '#64748b' }}>Kategori:</span> <b style={{ color: '#0f172a' }}>{selectedBook.kategori_buku}</b></div>
                 <div><span style={{ color: '#64748b' }}>ISBN:</span> <b style={{ color: '#0f172a' }}>{selectedBook.isbn || 'Proses Perpusnas (Pra-ISBN)'}</b></div>
                 <div><span style={{ color: '#64748b' }}>Harga Resmi:</span> <span style={{ color: '#16a34a', fontWeight: '800' }}>Rp {(selectedBook.harga || 85000).toLocaleString('id-ID')}</span></div>
-                <div><span style={{ color: '#64748b' }}>Penerbit:</span> <b style={{ color: '#0f172a' }}>PNB Press &amp; Mitra Deepublish</b></div>
+                <div><span style={{ color: '#64748b' }}>Penerbit:</span> <b style={{ color: '#0f172a' }}>PNB Press · Politeknik Negeri Bali</b></div>
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
@@ -884,64 +845,8 @@ export default function AuthorLanding() {
         </div>
       )}
 
-      {/* Chatbot FAB & Window */}
-      <button
-        className={`fab ${chatOpen ? 'on' : ''}`}
-        id="fab"
-        aria-label="Chat AI"
-        onClick={() => setChatOpen(!chatOpen)}
-      >
-        <svg className="c" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-          <path d="M9 11h.01M12 11h.01M15 11h.01" />
-        </svg>
-        <svg className="x" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
-      </button>
-
-      <div className={`cw ${chatOpen ? 'on' : ''}`} id="cw">
-        <div className="ch2">
-          <b>Asisten AI PNB Press</b>
-          <small>Tanya seputar penerbitan &amp; katalog</small>
-        </div>
-        <div className="cm" id="cm" ref={chatMessagesRef}>
-          {chatMessages.map((m, i) => (
-            <div key={i} className={`m ${m.isMe ? 'me' : 'bot'}`}>{m.text}</div>
-          ))}
-          {isTyping && (
-            <div className="m bot ty"><i /><i /><i /></div>
-          )}
-        </div>
-        <div className="chips" id="chips">
-          {['Cara ajukan naskah', 'Urus ISBN', 'Beli via WA', 'Kontak'].map((c) => (
-            <button key={c} onClick={() => ask(c)}>{c}</button>
-          ))}
-        </div>
-        <form
-          className="cf"
-          id="cf"
-          onSubmit={(e) => {
-            e.preventDefault();
-            ask();
-          }}
-        >
-          <input
-            id="ci"
-            ref={chatInputRef}
-            placeholder="Tulis pertanyaan..."
-            autoComplete="off"
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-          />
-          <button aria-label="Kirim" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="22" y1="2" x2="11" y2="13" />
-              <polygon points="22 2 15 22 11 13 2 9 22 2" />
-            </svg>
-          </button>
-        </form>
-      </div>
+      {/* Floating Chatbot Asisten Virtual PNB Press (FR-16) */}
+      <FloatingChatbot modeLabel="Tanya seputar alur penerbitan & katalog" />
     </div>
   );
 }

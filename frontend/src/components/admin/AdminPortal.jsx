@@ -16,6 +16,7 @@ export default function AdminPortal() {
   const {
     manuscripts,
     approveAndUploadMou,
+    requestInitialRevision,
     validatePaymentAndPublish,
     updateCatalogDetails
   } = useManuscripts();
@@ -30,10 +31,13 @@ export default function AdminPortal() {
   const [selectedManuscript, setSelectedManuscript] = useState(null);
   const [mouModalOpen, setMouModalOpen] = useState(false);
   const [mouFileName, setMouFileName] = useState('MOU_Resmi_PNB_Press_2025.pdf');
+  const [initialRevisionModalOpen, setInitialRevisionModalOpen] = useState(false);
+  const [initialRevisionNote, setInitialRevisionNote] = useState('');
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [publishPraIsbn, setPublishPraIsbn] = useState(true);
   const [catalogEditModalOpen, setCatalogEditModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
 
   // Form edit catalog
   const [editCover, setEditCover] = useState('');
@@ -295,7 +299,7 @@ export default function AdminPortal() {
                             {m.status}
                           </span>
                         </td>
-                        <td style={{ padding: '10px 12px' }}>
+                        <td style={{ padding: '10px 12px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                           <button
                             onClick={() => {
                               setSelectedManuscript(m);
@@ -305,6 +309,18 @@ export default function AdminPortal() {
                           >
                             Periksa
                           </button>
+                          {m.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL && (
+                            <button
+                              onClick={() => {
+                                setSelectedManuscript(m);
+                                setMouFileName(`MOU_Resmi_${m.kode_referensi}.pdf`);
+                                setMouModalOpen(true);
+                              }}
+                              style={{ background: '#16a34a', color: '#fff', border: 0, padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' }}
+                            >
+                              Setujui &amp; Unggah MoU
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -384,15 +400,30 @@ export default function AdminPortal() {
                             </span>
                           </td>
                           <td style={{ padding: '10px' }}>
-                            <button
-                              style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '4px 10px', borderRadius: '5px', fontSize: '11px', cursor: 'pointer' }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedManuscript(m);
-                              }}
-                            >
-                              Tinjau
-                            </button>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              <button
+                                style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '4px 10px', borderRadius: '5px', fontSize: '11px', cursor: 'pointer' }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedManuscript(m);
+                                }}
+                              >
+                                Tinjau
+                              </button>
+                              {m.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL && (
+                                <button
+                                  style={{ background: '#16a34a', color: '#fff', border: 0, padding: '4px 10px', borderRadius: '5px', fontSize: '11px', fontWeight: '600', cursor: 'pointer' }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedManuscript(m);
+                                    setMouFileName(`MOU_Resmi_${m.kode_referensi}.pdf`);
+                                    setMouModalOpen(true);
+                                  }}
+                                >
+                                  + Unggah MoU
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -414,10 +445,39 @@ export default function AdminPortal() {
                     <button onClick={() => setSelectedManuscript(null)} style={{ background: 'none', border: 0, fontSize: '16px', cursor: 'pointer' }}>✕</button>
                   </div>
 
-                  <div style={{ fontSize: '12px', color: '#475569', marginBottom: '14px' }}>
-                    <b>Penulis:</b> {selectedManuscript.nama_penulis_utama} ({getJurusanNama(selectedManuscript.id_jurusan)})
-                    <br />
-                    <b>File Naskah:</b> {selectedManuscript.file_naskah_mentah || 'Naskah.docx'}
+                  <div style={{ fontSize: '12px', color: '#475569', marginBottom: '14px', display: 'grid', gap: '4px' }}>
+                    <div>
+                      <b>Penulis:</b> {selectedManuscript.nama_penulis_utama} ({selectedManuscript.kategori_penulis} · {getJurusanNama(selectedManuscript.id_jurusan)})
+                    </div>
+                    <div>
+                      <b>Identitas / WA:</b> {selectedManuscript.nomor_identitas_penulis || '-'} · {selectedManuscript.no_wa_penulis || '-'}
+                    </div>
+                    {selectedManuscript.anggota_penulis?.length > 0 && (
+                      <div>
+                        <b>Tim Co-Author:</b> {selectedManuscript.anggota_penulis.map((a) => a.nama_anggota).join(', ')}
+                      </div>
+                    )}
+                    <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '7px 9px', marginTop: '4px', lineHeight: 1.45 }}>
+                      <b style={{ display: 'block', color: '#0f172a', marginBottom: '2px' }}>Abstrak / Deskripsi Naskah:</b>
+                      <span>{selectedManuscript.deskripsi || selectedManuscript.sinopsis || '-'}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '4px' }}>
+                      <b>File:</b> <span>{selectedManuscript.file_naskah_mentah || 'Naskah.docx'}</span>
+                      <button
+                        type="button"
+                        onClick={() => showToast(`Mengunduh berkas naskah ${selectedManuscript.file_naskah_mentah || 'Naskah.docx'}...`)}
+                        style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', cursor: 'pointer', color: '#1e3a8a', fontWeight: '600' }}
+                      >
+                        Unduh Naskah
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDetailModalOpen(true)}
+                        style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', cursor: 'pointer', color: '#1e3a8a', fontWeight: '600' }}
+                      >
+                        Detail &amp; Berkas Lengkap
+                      </button>
+                    </div>
                   </div>
 
                   {/* AI SCORE BREAKDOWN CARD */}
@@ -430,19 +490,42 @@ export default function AdminPortal() {
                     </div>
 
                     <div style={{ fontSize: '11.5px', color: '#334155', display: 'grid', gap: '6px' }}>
-                      <div><b>Jumlah Halaman:</b> {selectedManuscript.ai_jumlah_halaman || 148} Halaman (Kategori: Ideal)</div>
                       <div>
-                        <b>Kelengkapan 6 Struktur Buku:</b> {selectedManuscript.ai_skor_struktur || 100}%
+                        <b>Jumlah Halaman:</b> {selectedManuscript.ai_jumlah_halaman || 148} Halaman (
+                        {(selectedManuscript.ai_jumlah_halaman || 148) >= 100
+                          ? 'Ideal'
+                          : (selectedManuscript.ai_jumlah_halaman || 148) >= 60
+                            ? 'Cukup'
+                            : 'Kurang'}
+                        )
+                      </div>
+                      <div>
+                        <b>Kelengkapan 6 Struktur Buku:</b> {selectedManuscript.ai_skor_struktur ?? 100}%
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
-                          <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '3px', fontSize: '10px' }}>✓ Halaman Judul</span>
-                          <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '3px', fontSize: '10px' }}>✓ Kata Pengantar</span>
-                          <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '3px', fontSize: '10px' }}>✓ Daftar Isi</span>
-                          <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '3px', fontSize: '10px' }}>✓ Bab / Isi</span>
-                          <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '3px', fontSize: '10px' }}>✓ Daftar Pustaka</span>
-                          <span style={{ background: '#dcfce7', color: '#166534', padding: '1px 5px', borderRadius: '3px', fontSize: '10px' }}>✓ Profil Penulis</span>
+                          {['Halaman Judul', 'Kata Pengantar', 'Daftar Isi', 'Bab / Isi Utama', 'Daftar Pustaka', 'Profil Penulis'].map((part, idx) => {
+                            const noteLower = (selectedManuscript.ai_catatan || '').toLowerCase();
+                            const token = part === 'Bab / Isi Utama' ? 'bab' : part.toLowerCase();
+                            const isExplicitMissing = noteLower.includes('belum terdeteksi') && noteLower.includes(token);
+                            const approxIncluded = (selectedManuscript.ai_skor_struktur ?? 100) >= Math.round(((idx + 1) / 6) * 100) - 5;
+                            const present = !isExplicitMissing && (noteLower.includes('belum terdeteksi') ? true : approxIncluded);
+                            return (
+                              <span
+                                key={part}
+                                style={{
+                                  background: present ? '#dcfce7' : '#fee2e2',
+                                  color: present ? '#166534' : '#991b1b',
+                                  padding: '1px 5px',
+                                  borderRadius: '3px',
+                                  fontSize: '10px'
+                                }}
+                              >
+                                {present ? '✓' : '✗'} {part}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
-                      <div><b>Kemiripan Teks (TF-IDF):</b> {selectedManuscript.ai_skor_kemiripan || 12.5}% (Standar PNB: &lt; 25%)</div>
+                      <div><b>Kemiripan Teks (TF-IDF):</b> {selectedManuscript.ai_skor_kemiripan ?? 12.5}% (Standar PNB: &lt; 25%)</div>
                       <div style={{ background: '#eff6ff', padding: '6px 8px', borderRadius: '6px', marginTop: '4px' }}>
                         <b>Catatan Inferensi Fuzzy:</b> {selectedManuscript.ai_catatan || 'Naskah orisinal dan struktur lengkap.'}
                       </div>
@@ -459,7 +542,10 @@ export default function AdminPortal() {
                         ✓ Setujui Kelayakan &amp; Unggah MoU Resmi
                       </button>
                       <button
-                        onClick={() => showToast('Catatan perbaikan telah dikirim ke penulis')}
+                        onClick={() => {
+                          setInitialRevisionNote(selectedManuscript.catatan_penolakan || '');
+                          setInitialRevisionModalOpen(true);
+                        }}
                         style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', padding: '7px', borderRadius: '7px', fontSize: '12px', cursor: 'pointer' }}
                       >
                         Minta Revisi Berkas Awal
@@ -468,8 +554,20 @@ export default function AdminPortal() {
                   )}
 
                   {selectedManuscript.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS && (
-                    <div style={{ background: '#fef3c7', padding: '10px', borderRadius: '8px', fontSize: '11.5px', color: '#92400e' }}>
-                      MoU resmi telah diunggah ({selectedManuscript.file_mou_admin}). Menunggu Penulis mengunggah dokumen bertanda tangan.
+                    <div style={{ background: '#fef3c7', padding: '10px', borderRadius: '8px', fontSize: '11.5px', color: '#92400e', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <span>
+                        MoU resmi telah diunggah (<b>{selectedManuscript.file_mou_admin}</b>). Menunggu Penulis mengunggah dokumen bertanda tangan.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMouFileName(selectedManuscript.file_mou_admin || `MOU_Resmi_${selectedManuscript.kode_referensi}.pdf`);
+                          setMouModalOpen(true);
+                        }}
+                        style={{ background: '#fff', color: '#92400e', border: '1px solid #f59e0b', padding: '5px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer', alignSelf: 'flex-start' }}
+                      >
+                        Perbarui / Unggah Ulang File MoU
+                      </button>
                     </div>
                   )}
                 </div>
@@ -526,9 +624,9 @@ export default function AdminPortal() {
                       <span style={{ fontSize: '12px', color: '#94a3b8' }}>Belum ada bukti bayar</span>
                     )}
 
-                    {m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN && (
+                    {(m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT) && (
                       <span style={{ background: '#dcfce7', color: '#166534', fontSize: '11.5px', padding: '4px 10px', borderRadius: '6px', fontWeight: '600' }}>
-                        ✓ Pembayaran Tervalidasi (Dalam Pengajuan ISBN)
+                        ✓ Pembayaran Tervalidasi ({m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT ? 'Siap Terbit' : 'Pengajuan ISBN'})
                       </span>
                     )}
                   </div>
@@ -671,15 +769,26 @@ export default function AdminPortal() {
                         {m.isbn || <span style={{ color: '#94a3b8' }}>-</span>}
                       </td>
                       <td style={{ padding: '10px' }}>
-                        <button
-                          onClick={() => {
-                            setSelectedManuscript(m);
-                            setAuditModalOpen(true);
-                          }}
-                          style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#1e3a8a', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' }}
-                        >
-                          {m.riwayat_status_naskah?.length || 1} Catatan
-                        </button>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <button
+                            onClick={() => {
+                              setSelectedManuscript(m);
+                              setDetailModalOpen(true);
+                            }}
+                            style={{ background: '#1e3a8a', border: 0, color: '#fff', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' }}
+                          >
+                            Cek Naskah
+                          </button>
+                          <button
+                            onClick={() => {
+                              setSelectedManuscript(m);
+                              setAuditModalOpen(true);
+                            }}
+                            style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#1e3a8a', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' }}
+                          >
+                            {m.riwayat_status_naskah?.length || 1} Log
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -703,7 +812,16 @@ export default function AdminPortal() {
                 Hasil skrining otomatis AI untuk naskah <b>{selectedManuscript.judul}</b> memenuhi standar kelayakan PNB Press (Skor: {selectedManuscript.ai_skor_fuzzy}/100).
               </p>
               <div style={{ marginTop: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>Nama Berkas Template MoU Resmi:</label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>Unggah Berkas Template MoU Resmi (.pdf / .docx):</label>
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setMouFileName(f.name);
+                  }}
+                  style={{ width: '100%', marginBottom: '8px', fontSize: '12px' }}
+                />
                 <input
                   type="text"
                   value={mouFileName}
@@ -838,6 +956,151 @@ export default function AdminPortal() {
               >
                 Simpan Informasi Katalog
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL REVISI BERKAS AWAL (FR-05: catatan_penolakan) */}
+      {initialRevisionModalOpen && selectedManuscript && (
+        <div className="modal-overlay">
+          <div className="modal-card">
+            <div className="modal-hd">
+              <h3>Catatan Perbaikan Berkas Awal</h3>
+              <button className="c-btn" onClick={() => setInitialRevisionModalOpen(false)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p>
+                Tuliskan catatan kelengkapan atau perbaikan awal untuk naskah <b>{selectedManuscript.judul}</b> agar dapat dilengkapi oleh Penulis.
+              </p>
+              <textarea
+                rows={4}
+                value={initialRevisionNote}
+                onChange={(e) => setInitialRevisionNote(e.target.value)}
+                placeholder="Contoh: Mohon lengkapi bagian Daftar Pustaka dan Profil Penulis sesuai standar 6 komponen buku PNB Press."
+                style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '12.5px', marginTop: '10px' }}
+              />
+            </div>
+            <div className="modal-ft">
+              <button className="btn-sec" onClick={() => setInitialRevisionModalOpen(false)}>Batal</button>
+              <button
+                className="btn-pri"
+                onClick={() => {
+                  if (!initialRevisionNote.trim()) {
+                    showToast('Harap isi catatan perbaikan terlebih dahulu.');
+                    return;
+                  }
+                  requestInitialRevision(selectedManuscript.id, initialRevisionNote.trim());
+                  setInitialRevisionModalOpen(false);
+                  setInitialRevisionNote('');
+                }}
+              >
+                Kirim Catatan ke Penulis
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DETAIL & PEMERIKSAAN NASKAH LENGKAP (ADMIN) */}
+      {detailModalOpen && selectedManuscript && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target.classList.contains('modal-overlay')) setDetailModalOpen(false);
+          }}
+        >
+          <div className="modal-card" style={{ maxWidth: '680px' }}>
+            <div className="modal-hd">
+              <div>
+                <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px', display: 'inline-block', marginBottom: '4px' }}>
+                  {selectedManuscript.kode_referensi} · {selectedManuscript.kategori_buku}
+                </span>
+                <h3>Pemeriksaan Detail Naskah &amp; Kelengkapan Berkas</h3>
+              </div>
+              <button type="button" className="c-btn" onClick={() => setDetailModalOpen(false)}>✕</button>
+            </div>
+            <div className="modal-body" style={{ maxHeight: '68vh', overflowY: 'auto', display: 'grid', gap: '14px' }}>
+              <div>
+                <h4 style={{ fontSize: '15.5px', color: '#0f172a', margin: '0 0 6px' }}>{selectedManuscript.judul}</h4>
+                <span className={`status-pill ${getStatusBadge(selectedManuscript.status)}`}>
+                  {selectedManuscript.status}
+                </span>
+              </div>
+
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px' }}>
+                <b style={{ fontSize: '12.5px', color: '#1e3a8a', display: 'block', marginBottom: '6px' }}>1. Abstrak / Deskripsi Singkat Naskah</b>
+                <p style={{ fontSize: '12.5px', color: '#334155', margin: 0, lineHeight: 1.55 }}>
+                  {selectedManuscript.deskripsi || selectedManuscript.sinopsis || '-'}
+                </p>
+              </div>
+
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', fontSize: '12.5px', color: '#334155' }}>
+                <b style={{ color: '#1e3a8a', display: 'block', marginBottom: '6px' }}>2. Biodata Penulis Utama &amp; Tim (Co-Author)</b>
+                <div><b>Penulis Utama:</b> {selectedManuscript.nama_penulis_utama} ({selectedManuscript.kategori_penulis})</div>
+                <div><b>Jurusan:</b> {getJurusanNama(selectedManuscript.id_jurusan)}</div>
+                <div><b>NIP / NIM / NIK:</b> {selectedManuscript.nomor_identitas_penulis || '-'} · <b>WhatsApp:</b> {selectedManuscript.no_wa_penulis || '-'}</div>
+                {selectedManuscript.anggota_penulis?.length > 0 && (
+                  <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #e2e8f0' }}>
+                    <b>Anggota Tim ({selectedManuscript.anggota_penulis.length} orang):</b>
+                    <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
+                      {selectedManuscript.anggota_penulis.map((a, idx) => (
+                        <li key={idx}>
+                          {a.nama_anggota} ({a.kategori_anggota} · {getJurusanNama(a.id_jurusan)} · {a.nomor_identitas || '-'})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', fontSize: '12.5px', color: '#334155' }}>
+                <b style={{ color: '#1e3a8a', display: 'block', marginBottom: '8px' }}>3. Berkas Naskah &amp; Dokumen Alur Penerbitan</b>
+                <div style={{ display: 'grid', gap: '6px' }}>
+                  {[
+                    ['Naskah Mentah', selectedManuscript.file_naskah_mentah],
+                    ['Template MoU Admin', selectedManuscript.file_mou_admin],
+                    ['MoU Bertanda Tangan Penulis', selectedManuscript.file_mou_ttd],
+                    ['Draft Layout', selectedManuscript.file_draft_layout],
+                    ['Draft Cover', selectedManuscript.file_draft_cover],
+                    ['Bukti Pembayaran', selectedManuscript.file_bukti_bayar]
+                  ].map(([label, fname]) => (
+                    <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fff', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                      <span><b>{label}:</b> {fname || <span style={{ color: '#94a3b8' }}>Belum tersedia</span>}</span>
+                      {fname && (
+                        <button
+                          type="button"
+                          onClick={() => showToast(`Mengunduh berkas ${fname}...`)}
+                          style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', padding: '2px 8px', borderRadius: '5px', fontSize: '11px', fontWeight: '600', cursor: 'pointer' }}
+                        >
+                          Unduh
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '12px', fontSize: '12px', color: '#1e3a8a' }}>
+                <b>4. Ringkasan Skrining AI:</b> Skor Fuzzy <b>{selectedManuscript.ai_skor_fuzzy ?? 90}/100</b> · Halaman: <b>{selectedManuscript.ai_jumlah_halaman || 148}</b> · Struktur: <b>{selectedManuscript.ai_skor_struktur ?? 100}%</b> · Kemiripan: <b>{selectedManuscript.ai_skor_kemiripan ?? 12.5}%</b>
+                <p style={{ margin: '4px 0 0', color: '#334155' }}>{selectedManuscript.ai_catatan}</p>
+              </div>
+            </div>
+            <div className="modal-ft">
+              {selectedManuscript.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL && (
+                <button
+                  type="button"
+                  className="btn-pri"
+                  onClick={() => {
+                    setDetailModalOpen(false);
+                    setMouFileName(`MOU_Resmi_${selectedManuscript.kode_referensi}.pdf`);
+                    setMouModalOpen(true);
+                  }}
+                >
+                  ✓ Setujui &amp; Unggah MoU
+                </button>
+              )}
+              <button type="button" className="btn-sec" onClick={() => setDetailModalOpen(false)}>Tutup</button>
             </div>
           </div>
         </div>

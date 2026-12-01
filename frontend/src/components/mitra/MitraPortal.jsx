@@ -31,13 +31,20 @@ export default function MitraPortal() {
   const [isbnModalOpen, setIsbnModalOpen] = useState(false);
   const [isbnInput, setIsbnInput] = useState('');
 
+  // FR-11: Form Katalog Pra-ISBN Mitra (Cover Final, Harga, Sinopsis, Tayang Katalog)
+  const [catalogModalOpen, setCatalogModalOpen] = useState(false);
+  const [editCover, setEditCover] = useState('');
+  const [editHarga, setEditHarga] = useState(85000);
+  const [editSinopsis, setEditSinopsis] = useState('');
+  const [editPublished, setEditPublished] = useState(true);
+
   const mainRef = useRef(null);
 
   const navItems = [
     { id: 'antrean', label: 'Antrean Produksi Naskah' },
     { id: 'unggah_draft', label: 'Draft Layout & Cover' },
     { id: 'revisi_mitra', label: 'Perbaikan Revisi Draft' },
-    { id: 'isbn_input', label: 'Input ISBN Perpusnas' },
+    { id: 'isbn_input', label: 'Katalog Pra-ISBN & Input ISBN' },
     { id: 'semua_mitra', label: 'Semua Naskah Mitra' }
   ];
 
@@ -179,9 +186,14 @@ export default function MitraPortal() {
                       {m.kode_referensi}
                     </span>
                     <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '4px 0 2px' }}>{m.judul}</h3>
-                    <small style={{ color: '#64748b' }}>
+                    <small style={{ color: '#64748b', display: 'block' }}>
                       Penulis: <b>{m.nama_penulis_utama}</b> ({getJurusanNama(m.id_jurusan)}) · Kategori: {m.kategori_buku} · Estimasi: {m.ai_jumlah_halaman || 150} Hal
                     </small>
+                    {m.anggota_penulis?.length > 0 && (
+                      <small style={{ color: '#475569', display: 'block', marginTop: '3px' }}>
+                        Tim Co-Author: {m.anggota_penulis.map((a) => a.nama_anggota).join(', ')}
+                      </small>
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -339,48 +351,76 @@ export default function MitraPortal() {
           </div>
         )}
 
-        {/* TAB 4: INPUT ISBN PERPUSNAS (FR-12) */}
+        {/* TAB 4: KATALOG PRA-ISBN & INPUT ISBN PERPUSNAS (FR-11 & FR-12) */}
         {activeTab === 'isbn_input' && (
           <div>
             <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Perekaman Nomor ISBN Resmi dari Perpusnas RI</h2>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Publikasi Katalog Pra-ISBN &amp; Input Nomor ISBN Resmi</h2>
               <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Sesuai FR-12: Setelah nomor ISBN diterbitkan secara manual di luar sistem melalui Perpusnas RI, Mitra menginput nomor ISBN ke sistem. Sistem otomatis mengubah status naskah menjadi "Selesai / Siap Terbit" dan menampilkan nomor ISBN di katalog publik.
+                Sesuai FR-11 &amp; FR-12: Saat naskah berstatus &quot;Proses Pengajuan ISBN&quot;, Mitra mengunggah Cover Final, harga, dan sinopsis ke katalog publik agar langsung tampil (Pra-ISBN), lalu menginput nomor ISBN resmi dari Perpusnas RI untuk mengubah status menjadi &quot;Selesai / Siap Terbit&quot;.
               </p>
             </div>
 
             <div style={{ display: 'grid', gap: '16px' }}>
-              {manuscripts.filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN).map((m) => (
+              {manuscripts
+                .filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT)
+                .map((m) => (
                 <div key={m.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-                  <div>
-                    <span style={{ background: '#2563eb', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px' }}>
-                      {m.kode_referensi}
-                    </span>
-                    <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '4px 0 2px' }}>{m.judul}</h3>
+                  <div style={{ maxWidth: '580px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ background: '#2563eb', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px' }}>
+                        {m.kode_referensi}
+                      </span>
+                      <span style={{ background: m.is_published ? '#dcfce7' : '#f1f5f9', color: m.is_published ? '#166534' : '#475569', fontSize: '10.5px', fontWeight: '700', padding: '2px 8px', borderRadius: '4px' }}>
+                        {m.is_published ? 'TAYANG KATALOG PUBLIK' : 'BELUM TAYANG'}
+                      </span>
+                      {m.isbn && (
+                        <span style={{ background: '#eff6ff', color: '#1e3a8a', fontSize: '10.5px', fontWeight: '700', padding: '2px 8px', borderRadius: '4px', fontFamily: 'monospace' }}>
+                          ISBN: {m.isbn}
+                        </span>
+                      )}
+                    </div>
+                    <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '6px 0 2px' }}>{m.judul}</h3>
                     <small style={{ color: '#64748b' }}>
-                      Penulis: {m.nama_penulis_utama} ({getJurusanNama(m.id_jurusan)}) · Pembayaran: <span style={{ color: '#16a34a', fontWeight: '600' }}>Tervalidasi Admin PNB</span>
+                      Penulis: {m.nama_penulis_utama} ({getJurusanNama(m.id_jurusan)}) · Harga: <b>Rp {(m.harga || 85000).toLocaleString('id-ID')}</b> · Pembayaran: <span style={{ color: '#16a34a', fontWeight: '600' }}>Tervalidasi Admin PNB</span>
                     </small>
                   </div>
 
-                  <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       onClick={() => {
                         setSelectedManuscript(m);
-                        setIsbnInput('978-623-8821-');
-                        setIsbnModalOpen(true);
+                        setEditCover(m.file_cover_final || m.file_draft_cover || '');
+                        setEditHarga(m.harga || 85000);
+                        setEditSinopsis(m.sinopsis || m.deskripsi || '');
+                        setEditPublished(Boolean(m.is_published));
+                        setCatalogModalOpen(true);
                       }}
-                      style={{ background: '#2563eb', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      style={{ background: '#f8fafc', color: '#1e3a8a', border: '1px solid #cbd5e1', padding: '7px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
                     >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                      Input Nomor ISBN Resmi
+                      Unggah Cover Final, Harga &amp; Sinopsis
                     </button>
+
+                    {m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN && (
+                      <button
+                        onClick={() => {
+                          setSelectedManuscript(m);
+                          setIsbnInput(m.isbn || '978-623-8821-');
+                          setIsbnModalOpen(true);
+                        }}
+                        style={{ background: '#2563eb', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                        Input Nomor ISBN Resmi
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
 
-              {countIsbnQueue === 0 && (
+              {manuscripts.filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT).length === 0 && (
                 <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '32px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
-                  Tidak ada naskah yang sedang menunggu input nomor ISBN Perpusnas saat ini.
+                  Belum ada naskah pada tahap Pengajuan ISBN / Publikasi Katalog saat ini.
                 </div>
               )}
             </div>
@@ -448,7 +488,16 @@ export default function MitraPortal() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '14px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Berkas Draft Layout (.pdf):</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Layout (.pdf):</label>
+                  <input
+                    type="file"
+                    accept=".pdf"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) setLayoutFileName(f.name);
+                    }}
+                    style={{ width: '100%', marginBottom: '6px', fontSize: '12px' }}
+                  />
                   <input
                     type="text"
                     value={layoutFileName}
@@ -457,7 +506,16 @@ export default function MitraPortal() {
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Berkas Draft Cover (.jpg / .png):</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Cover (.jpg / .png):</label>
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) setCoverFileName(f.name);
+                    }}
+                    style={{ width: '100%', marginBottom: '6px', fontSize: '12px' }}
+                  />
                   <input
                     type="text"
                     value={coverFileName}
@@ -481,6 +539,80 @@ export default function MitraPortal() {
                 }}
               >
                 Kirim Draft &amp; Kirim Email Notifikasi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL UNGGAH COVER FINAL, HARGA & SINOPSIS KATALOG PRA-ISBN (FR-11) */}
+      {catalogModalOpen && selectedManuscript && (
+        <div className="modal-overlay">
+          <div className="modal-card">
+            <div className="modal-hd">
+              <h3>Katalog Publik Pra-ISBN ({selectedManuscript.kode_referensi})</h3>
+              <button className="c-btn" onClick={() => setCatalogModalOpen(false)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p style={{ marginBottom: '12px' }}>
+                Lengkapi Cover Final, harga jual resmi, dan sinopsis buku <b>{selectedManuscript.judul}</b> untuk ditayangkan di Katalog Publik PNB Press.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>URL / Nama Berkas Cover Final:</label>
+                  <input
+                    type="text"
+                    value={editCover}
+                    onChange={(e) => setEditCover(e.target.value)}
+                    placeholder="https://... atau Cover_Final.jpg"
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Harga Jual Buku (Rp):</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editHarga}
+                    onChange={(e) => setEditHarga(e.target.value)}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Sinopsis Buku Publik:</label>
+                  <textarea
+                    rows={4}
+                    value={editSinopsis}
+                    onChange={(e) => setEditSinopsis(e.target.value)}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
+                  />
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={editPublished}
+                    onChange={(e) => setEditPublished(e.target.checked)}
+                  />
+                  <span>Tayangkan langsung di Web Katalog Publik (is_published = true)</span>
+                </label>
+              </div>
+            </div>
+            <div className="modal-ft">
+              <button className="btn-sec" onClick={() => setCatalogModalOpen(false)}>Batal</button>
+              <button
+                className="btn-pri"
+                onClick={() => {
+                  updateCatalogDetails(selectedManuscript.id, {
+                    coverFinal: editCover,
+                    harga: editHarga,
+                    sinopsis: editSinopsis,
+                    isPublished: editPublished
+                  });
+                  setCatalogModalOpen(false);
+                  setSelectedManuscript(null);
+                }}
+              >
+                Simpan Data Katalog
               </button>
             </div>
           </div>

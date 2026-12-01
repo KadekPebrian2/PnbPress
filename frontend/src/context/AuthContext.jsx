@@ -127,7 +127,18 @@ export function AuthProvider({ children }) {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [viewPublicLanding, setViewPublicLanding] = useState(false);
-  const [registeredUsers, setRegisteredUsers] = useState([]);
+  const [registeredUsers, setRegisteredUsers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('pnb_press_registered_users');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Abaikan error localStorage
+    }
+    return [];
+  });
   const timerRef = useRef(null);
 
   const showToast = (msg) => {
@@ -183,9 +194,17 @@ export function AuthProvider({ children }) {
     };
   };
 
-  const registerAccount = (name, email, password, dept = 'Teknologi Informasi') => {
+  const registerAccount = (name, email, password, dept = 'Penulis Mandiri / Umum') => {
     const newUser = { name: name.trim(), email: email.trim(), password, dept };
-    setRegisteredUsers((prev) => [...prev, newUser]);
+    setRegisteredUsers((prev) => {
+      const next = [...prev, newUser];
+      try {
+        localStorage.setItem('pnb_press_registered_users', JSON.stringify(next));
+      } catch {
+        // Abaikan error quota
+      }
+      return next;
+    });
     login(ROLES.PENULIS, {
       ...USER_PROFILES[ROLES.PENULIS],
       name: newUser.name,

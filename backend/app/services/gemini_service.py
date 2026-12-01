@@ -1,55 +1,190 @@
 import re
-from typing import Dict
+from typing import Dict, List, Optional
 from ..core.config import settings
 
-# Knowledge Base lokal jika GEMINI_API_KEY (Free Tier) belum diisi di backend/.env
-_LOCAL_KB = [
-    (r"isbn", "PNB Press membantu pengurusan ISBN sesuai standar bibliografi Perpusnas RI setelah draf disetujui dan administrasi divalidasi."),
-    (r"naskah|ajukan|terbit", "Klik 'Ajukan Naskah Baru' di Portal Penulis, unggah file .docx/.pdf, dan Modul AI (NLP + Fuzzy Sugeno) akan menganalisis kelayakan awal secara otomatis."),
-    (r"mou|perjanjian", "Setelah naskah lolos skrining awal, Admin PNB Press mengunggah template MoU untuk Anda unduh, tandatangani (basah/TTE), dan unggah kembali."),
-    (r"biaya|bayar|rekening", "Biaya administrasi paket standar penerbitan vokasi sebesar Rp 1.500.000 ditransfer ke rekening resmi BLU Politeknik Negeri Bali."),
-    (r"beli|wa|whatsapp", "Klik tombol 'Beli via WA' pada katalog buku publik untuk memesan langsung ke distributor resmi."),
-    (r"kontak|alamat|email", "Sekretariat PNB Press, Gedung P3M Politeknik Negeri Bali, Kampus Bukit Jimbaran. Email: press@pnb.ac.id."),
+# =====================================================================
+# SYSTEM PROMPT & DOKUMEN PANDUAN PNB PRESS (FR-16 RAG Sederhana + Guardrails)
+# =====================================================================
+PNB_PRESS_SYSTEM_PROMPT = """
+Anda adalah Asisten Virtual Resmi PNB Press (Unit Penerbitan Politeknik Negeri Bali).
+
+KONTEKS PANDUAN ALUR KERJA & LAYANAN PNB PRESS:
+1. Profil PNB Press:
+   - Platform penerbitan buku ajar, monograf, buku referensi, modul praktikum, bunga rampai, dan buku umum berstandar Perpusnas RI milik Politeknik Negeri Bali (Gedung P3M, Kampus Bukit Jimbaran, Bali - 80364, email: press@pnb.ac.id).
+   - Melayani 8 kategori asal penulis/jurusan: Teknologi Informasi (TI), Teknik Elektro (TE), Teknik Mesin (TM), Teknik Sipil (TS), Akuntansi (AK), Administrasi Bisnis (AB), Pariwisata (PAR), dan Umum / Eksternal.
+
+2. Syarat & Pengajuan Naskah (FR-03):
+   - Registrasi akun mandiri berlaku untuk Penulis (Dosen, Mahasiswa, Tendik, dan Umum/Eksternal).
+   - Format berkas naskah mentah yang didukung: .docx atau .pdf (maks. 50 MB).
+   - Penulis dapat memilih Penulis Tunggal atau Penulis Tim (Co-Author). Co-Author cukup diisi pada formulir dinamis tanpa wajib memiliki akun di sistem.
+   - 6 Struktur Standar Buku: Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, dan Profil Penulis.
+
+3. Modul AI Cek Naskah (FR-04):
+   - Sistem memproses naskah secara otomatis di latar belakang menggunakan NLP lokal (ekstraksi halaman PDF/DOCX, pengecekan 6 struktur buku, preprocessing Bahasa Indonesia + TF-IDF & Cosine Similarity untuk kemiripan internal) dan inferensi Logika Fuzzy Sugeno Orde Nol (output skor kelayakan 0-100 dengan aturan singleton 90 Lolos, 60 Cek Manual/Revisi Minor, 30 Tidak Memenuhi Standar).
+
+4. Siklus 8 Status Penerbitan Naskah:
+   1) Menunggu Pengecekan Awal -> Penulis mengajukan naskah + analisis AI selesai.
+   2) Menunggu MoU Penulis -> Admin PNB menyetujui skrining awal & mengunggah template MoU untuk diunduh Penulis.
+   3) MoU Diterima, Menunggu Review -> Penulis menandatangani MoU (basah/TTE) dan mengunggah kembali ke sistem.
+   4) Menunggu Feedback Penulis -> Tim produksi menyelesaikan Draft Layout & Cover; sistem mengirim email notifikasi resmi atas nama PNB Press.
+   5) Revisi Draft -> Penulis mengajukan catatan revisi; berkas draft perbaikan akan menimpa versi sebelumnya.
+   6) Menunggu Pembayaran Administrasi -> Penulis menekan tombol ACC (Setujui Draft), lalu mentransfer biaya administrasi paket standar Rp 1.500.000 ke rekening resmi BLU Politeknik Negeri Bali (Bank BPD Bali / BNI 012-02-04-12345-6) dan mengunggah bukti transfer.
+   7) Proses Pengajuan ISBN -> Admin memvalidasi bukti pembayaran; buku dapat tayang di Katalog Publik (status Pra-ISBN) sembari menunggu nomor ISBN dari Perpusnas RI.
+   8) Selesai / Siap Terbit -> Nomor ISBN resmi Perpusnas RI telah tercatat dan tampil di Katalog Publik.
+
+5. Pembelian Buku (FR-13):
+   - Pengunjung dapat membuka Katalog Buku Publik tanpa login, membaca sinopsis & harga, lalu klik tombol "Beli via WA" untuk langsung terhubung ke WhatsApp distribusi dengan format pesan otomatis berisi Kode Referensi dan Judul Buku.
+
+ATURAN KETAT (GUARDRAILS FR-16):
+- HANYA jawab pertanyaan yang berkaitan dengan alur penerbitan, syarat naskah, MoU, skrining AI, draft, pembayaran, ISBN, katalog buku, dan penggunaan sistem PNB Press.
+- TOLAK DENGAN SOPAN jika pengguna bertanya hal di luar konteks PNB Press (misalnya resep masakan, soal matematika/koding umum, politik, ramalan, hiburan, atau topik umum lainnya), dan arahkan kembali ke topik layanan penerbitan PNB Press.
+- WHITE-LABEL (FR-08): Gunakan selalu sebutan "Tim Editorial / Tim Produksi PNB Press", jangan menyebut atau menyingkap nama pihak ketiga percetakan kepada penulis.
+- Jawab dengan Bahasa Indonesia yang sopan, singkat, jelas, dan terstruktur.
+""".strip()
+
+# Pengetahuan Lokal Terstruktur untuk mode fallback bila GEMINI_API_KEY belum diisi
+# Urutan ditaruh dari topik spesifik ke umum dan selalu menggunakan word boundary (\b)
+# agar kata seperti "bagaimana" tidak salah cocok dengan "ai".
+_LOCAL_RAG_KB = [
+    (
+        r"\b(halo|hai|hi|selamat\s*(pagi|siang|sore|malam)|assalamualaikum|om\s*swastiastu)\b",
+        "Halo! Saya Asisten Virtual PNB Press Politeknik Negeri Bali. Ada yang bisa saya bantu seputar pengajuan naskah, alur 8 tahapan penerbitan, pengurusan ISBN, atau pembelian buku di katalog kami?"
+    ),
+    (
+        r"\b(co-author|tim|anggota|bersama|kelompok|penulis\s*pendamping)\b",
+        "Pada form Pengajuan Naskah, pilih opsi 'Penulis Tim / Bersama'. Anda dapat menambahkan nama, jurusan, kategori (Dosen/Mahasiswa/Tendik/Umum), dan NIP/NIM/NIK anggota tim langsung tanpa mengharuskan anggota tim mendaftar akun PNB Press."
+    ),
+    (
+        r"\b(mou|perjanjian|tandatangan|tanda\s*tangan|tte)\b",
+        "Setelah naskah lolos verifikasi awal Admin, unduh template MoU resmi pada tab 'Dokumen MoU' di Dashboard Penulis. Tandatangani secara basah atau elektronik (TTE), lalu unggah kembali dalam format PDF agar naskah masuk ke antrean produksi layout dan cover."
+    ),
+    (
+        r"\b(isbn|pra-isbn|perpusnas|katalog|tayang)\b",
+        "Setelah bukti bayar divalidasi Admin, status berubah menjadi 'Proses Pengajuan ISBN' dan buku dapat langsung tayang di Katalog Publik (status Pra-ISBN). Setelah nomor ISBN resmi terbit dari Perpusnas RI dan diinput ke sistem, status menjadi 'Selesai / Siap Terbit'."
+    ),
+    (
+        r"\b(biaya|bayar|pembayaran|harga\s*terbit|administrasi|transfer|rekening|blu|bukti|1\.?500)\b",
+        "Biaya administrasi paket standar penerbitan vokasi PNB Press adalah Rp 1.500.000 yang dibayarkan setelah draft di-ACC. Transfer dilakukan ke rekening resmi BLU Politeknik Negeri Bali (Bank BPD Bali / BNI No. Rek: 012-02-04-12345-6), lalu unggah bukti transfer di menu 'Administrasi & Bayar'."
+    ),
+    (
+        r"\b(draft|draf|revisi|acc|layout|cover|sampul|notifikasi)\b",
+        "Setelah draf layout dan desain sampul selesai, sistem akan mengirimkan notifikasi email atas nama PNB Press. Anda dapat meninjaunya pada menu 'Tinjauan Draft' lalu memilih 'Ajukan Catatan Revisi' (file baru otomatis menimpa versi lama) atau tekan 'ACC' untuk lanjut ke tahap administrasi."
+    ),
+    (
+        r"\b(beli|pesan|wa|whatsapp|harga\s*buku|distributor|stok)\b",
+        "Untuk membeli buku terbitan PNB Press, buka halaman Katalog Buku Publik, klik buku yang Anda minati untuk membaca sinopsisnya, lalu klik tombol 'Beli via WA'. Pesan WhatsApp otomatis berisi Kode Referensi dan Judul Buku akan langsung dibuat untuk Anda."
+    ),
+    (
+        r"\b(ai|fuzzy|sugeno|nlp|plagiasi|plagiarisme|kemiripan|tfidf|tf-idf|skor|cek\s*naskah|skrining)\b",
+        "Modul AI Cek Naskah PNB Press bekerja otomatis secara asinkron saat naskah diunggah: menghitung jumlah halaman, memindai 6 struktur standar buku, mengukur kemiripan internal dengan TF-IDF & Cosine Similarity (stemming Sastrawi), lalu menghitung Skor Kelayakan Akhir (0–100) dengan Logika Fuzzy Sugeno Orde Nol (singleton 90 Lolos, 60 Cek Manual, 30 Tidak Memenuhi Standar)."
+    ),
+    (
+        r"\b(kontak|alamat|email|lokasi|jam\s*kerja|hubungi|admin|sekretariat)\b",
+        "Sekretariat Redaksi PNB Press berlokasi di Gedung P3M, Kampus Politeknik Negeri Bali, Bukit Jimbaran, Kuta Selatan, Badung, Bali - 80364. Email resmi: press@pnb.ac.id (Senin–Jumat, 08.00–16.00 WITA)."
+    ),
+    (
+        r"\b(alur|tahap|tahapan|status|langkah|proses\s*terbit|cara\s*terbit|menerbitkan)\b",
+        "Alur penerbitan di PNB Press terdiri dari 8 tahapan: (1) Menunggu Pengecekan Awal (AI & Admin), (2) Menunggu MoU Penulis, (3) MoU Diterima & Review Produksi, (4) Menunggu Feedback Penulis (Draft Layout & Cover), (5) Revisi Draft (bila perlu), (6) Menunggu Pembayaran Administrasi setelah ACC, (7) Proses Pengajuan ISBN & Tayang Katalog Pra-ISBN, hingga (8) Selesai / Siap Terbit ber-ISBN resmi Perpusnas RI."
+    ),
+    (
+        r"\b(syarat|struktur|komponen|format|docx|pdf|halaman|ajukan|daftar\s*isi|pustaka|naskah)\b",
+        "Untuk mengajukan naskah: masuk ke menu 'Pengajuan Baru' di Dashboard Penulis, siapkan berkas berformat .docx atau .pdf (maks. 50 MB) yang memuat 6 struktur standar buku (Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, dan Profil Penulis). Anda juga bisa menambahkan Co-Author secara langsung tanpa mewajibkan mereka punya akun."
+    ),
+    (
+        r"\b(login|register|daftar|akun|jurusan|umum|eksternal|role|peran|siapa\s*kamu)\b",
+        "PNB Press melayani Penulis (Dosen, Mahasiswa, Tendik, Umum/Eksternal via daftar mandiri), Admin PNB Press, Tim Produksi, Direktur PNB, dan Pengunjung Publik. Penulis dari luar PNB dapat memilih jurusan 'Umum / Eksternal' saat mengajukan naskah."
+    ),
 ]
 
+# Kata kunci domain PNB Press untuk mendeteksi pertanyaan relevan vs di luar konteks (Guardrails)
+_DOMAIN_KEYWORDS = re.compile(
+    r"\b(pnb|press|buku|naskah|terbit|menerbitkan|penerbit|penerbitan|isbn|pra-isbn|mou|draft|draf|"
+    r"revisi|acc|katalog|penulis|co-author|author|admin|direktur|jurusan|vokasi|politeknik|bali|"
+    r"bayar|pembayaran|biaya|transfer|rekening|blu|ai|fuzzy|sugeno|nlp|plagiasi|plagiarisme|kemiripan|"
+    r"beli|wa|whatsapp|login|daftar|register|akun|layout|cover|sampul|sinopsis|produksi|"
+    r"dokumen|pdf|docx|kontak|alamat|email|panduan|faq|halo|hai|hi|terima\s*kasih|makasih)\b",
+    re.IGNORECASE,
+)
 
-async def ask_gemini_or_fallback(question: str, context_hint: str = "") -> Dict[str, str]:
+
+def guardrail_and_local_rag_reply(question: str) -> Dict[str, object]:
     """
-    Layanan AI Asisten & Ringkasan Editorial menggunakan Google Gemini API Free Tier.
-    - Jika GEMINI_API_KEY diisi di backend/.env -> memanggil Gemini REST API secara aman dari backend.
-    - Jika GEMINI_API_KEY masih kosong -> otomatis fallback ke Knowledge Base lokal PNB Press
-      dan memberi keterangan status agar aplikasi tetap berjalan normal.
+    Mencocokkan pertanyaan dengan dokumen panduan PNB Press + menerapkan Guardrails
+    agar menolak pertanyaan di luar konteks penerbitan PNB Press.
+    """
+    q_clean = question.strip()
+    lower = q_clean.lower()
+
+    # 1. Cek pola panduan PNB Press terlebih dahulu
+    for pat, reply in _LOCAL_RAG_KB:
+        if re.search(pat, lower):
+            return {
+                "provider": "local-rag-guardrail",
+                "reply": reply,
+                "off_topic_refused": False,
+                "note": "Menggunakan Knowledge Base Panduan PNB Press (GEMINI_API_KEY belum diisi).",
+            }
+
+    # 2. Guardrails: tolak sopan bila pertanyaan sama sekali di luar konteks PNB Press
+    if not _DOMAIN_KEYWORDS.search(lower):
+        return {
+            "provider": "local-rag-guardrail",
+            "reply": (
+                "Maaf, saya adalah Asisten Virtual khusus PNB Press Politeknik Negeri Bali. "
+                "Saya hanya dapat membantu menjawab pertanyaan seputar pengajuan naskah, alur penerbitan buku, "
+                "dokumen MoU, pengecekan AI, pembayaran administrasi, ISBN, serta pembelian buku di Katalog PNB Press."
+            ),
+            "off_topic_refused": True,
+            "note": "Guardrail FR-16 menolak topik di luar konteks penerbitan PNB Press.",
+        }
+
+    return {
+        "provider": "local-rag-guardrail",
+        "reply": (
+            "Untuk pertanyaan spesifik mengenai status naskah atau penerbitan PNB Press tersebut, "
+            "silakan periksa panduan FAQ di halaman utama / menu 'Panduan & FAQ' pada Dashboard Penulis, "
+            "atau hubungi Sekretariat PNB Press melalui email press@pnb.ac.id."
+        ),
+        "off_topic_refused": False,
+        "note": "Menggunakan fallback panduan PNB Press.",
+    }
+
+
+async def ask_gemini_or_fallback(
+    question: str,
+    history: Optional[List[Dict[str, str]]] = None,
+) -> Dict[str, object]:
+    """
+    FR-16: Layanan AI Chatbot Asisten Virtual PNB Press.
+    - Menerima pesan terbaru dan riwayat percakapan sementara dari sesi browser Frontend.
+    - Jika GEMINI_API_KEY diisi di backend/.env -> memanggil Gemini API dengan System Prompt + Guardrails.
+    - Jika GEMINI_API_KEY masih kosong -> otomatis menjalankan guardrail_and_local_rag_reply().
     """
     if not settings.GEMINI_API_KEY:
-        lower = question.lower()
-        answer = (
-            "Terima kasih atas pertanyaan Anda. Untuk informasi lebih lanjut seputar penerbitan "
-            "buku ber-ISBN di PNB Press Politeknik Negeri Bali, silakan hubungi press@pnb.ac.id."
-        )
-        for pat, reply in _LOCAL_KB:
-            if re.search(pat, lower):
-                answer = reply
-                break
-        return {
-            "provider": "local-kb-fallback",
-            "reply": answer,
-            "note": "GEMINI_API_KEY belum diisi di backend/.env (masih menggunakan mode lokal gratis).",
-        }
+        return guardrail_and_local_rag_reply(question)
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
     )
-    system_prompt = (
-        "Anda adalah asisten resmi penerbitan PNB Press Politeknik Negeri Bali. "
-        "Jawab pertanyaan secara ringkas, ramah, dalam Bahasa Indonesia yang formal dan akurat sesuai alur 8 status PNB Press. "
-        "Jangan pernah menyebut nama mitra percetakan pihak ketiga kepada penulis (tetap white-label atas nama PNB Press)."
-    )
-    full_prompt = f"{system_prompt}\n\nKonteks: {context_hint}\nPertanyaan: {question}"
+
+    contents = []
+    for item in (history or [])[-10:]:
+        text_val = (item.get("text") or "").strip()
+        if not text_val:
+            continue
+        is_user = item.get("role") == "user" or bool(item.get("isMe"))
+        contents.append({
+            "role": "user" if is_user else "model",
+            "parts": [{"text": text_val}],
+        })
+
+    contents.append({"role": "user", "parts": [{"text": question.strip()}]})
 
     payload = {
-        "contents": [{"parts": [{"text": full_prompt}]}],
-        "generationConfig": {"temperature": 0.4, "maxOutputTokens": 512},
+        "system_instruction": {"parts": [{"text": PNB_PRESS_SYSTEM_PROMPT}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 512},
     }
 
     try:
@@ -67,12 +202,13 @@ async def ask_gemini_or_fallback(question: str, context_hint: str = "") -> Dict[
                 .strip()
             )
             if text:
-                return {"provider": f"gemini:{settings.GEMINI_MODEL}", "reply": text, "note": "Gemini API Free Tier aktif."}
+                return {
+                    "provider": f"gemini:{settings.GEMINI_MODEL}",
+                    "reply": text,
+                    "off_topic_refused": False,
+                    "note": "Gemini API Free Tier + System Prompt RAG PNB Press aktif.",
+                }
     except Exception:
         pass
 
-    return {
-        "provider": "local-kb-fallback",
-        "reply": "Layanan AI eksternal sedang sibuk. Silakan cek panduan FAQ atau hubungi Sekretariat PNB Press (press@pnb.ac.id).",
-        "note": "Fallback otomatis karena koneksi Gemini API gagal atau kuota limit.",
-    }
+    return guardrail_and_local_rag_reply(question)

@@ -19,10 +19,12 @@ export default function DirectorPortal() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  // FR-15 Filters
+  // FR-15 Filters (berlaku di Dashboard Statistik & Rekapitulasi)
   const [jurusanFilter, setJurusanFilter] = useState('Semua');
   const [kategoriPenulisFilter, setKategoriPenulisFilter] = useState('Semua');
   const [tahunFilter, setTahunFilter] = useState('Semua');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const mainRef = useRef(null);
 
@@ -51,19 +53,32 @@ export default function DirectorPortal() {
     }
   };
 
+  // Basis data statistik yang mengikuti filter Jurusan & Rentang Waktu (FR-14 & FR-15)
+  const statsSource = useMemo(() => {
+    return (manuscripts || []).filter((m) => {
+      const matchJurusan = jurusanFilter === 'Semua' || String(m.id_jurusan) === String(jurusanFilter);
+      const refDate = (m.tanggal_terbit || m.created_at || '').substring(0, 10);
+      const mYear = refDate.substring(0, 4);
+      const matchTahun = tahunFilter === 'Semua' || mYear === tahunFilter;
+      const matchFrom = !dateFrom || (refDate && refDate >= dateFrom);
+      const matchTo = !dateTo || (refDate && refDate <= dateTo);
+      return matchJurusan && matchTahun && matchFrom && matchTo;
+    });
+  }, [manuscripts, jurusanFilter, tahunFilter, dateFrom, dateTo]);
+
   // Real-time calculation based on PRD
   const publishedBooks = useMemo(() => {
-    return (manuscripts || []).filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published);
-  }, [manuscripts]);
+    return statsSource.filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published);
+  }, [statsSource]);
 
   const runningManuscripts = useMemo(() => {
-    return (manuscripts || []).filter((m) => m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT);
-  }, [manuscripts]);
+    return statsSource.filter((m) => m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT);
+  }, [statsSource]);
 
   // Proportions for Donut Chart
   const authorTypePercentages = useMemo(() => {
     let dosen = 0, mahasiswa = 0, tendik = 0, umum = 0;
-    (manuscripts || []).forEach((m) => {
+    statsSource.forEach((m) => {
       const k = m.kategori_penulis || 'dosen';
       if (k === 'dosen') dosen++;
       else if (k === 'mahasiswa') mahasiswa++;
@@ -75,22 +90,43 @@ export default function DirectorPortal() {
     const pMhs = Math.round((mahasiswa / total) * 100);
     const pUmum = Math.max(0, 100 - pDosen - pMhs);
     return [pDosen, pMhs, pUmum];
-  }, [manuscripts]);
+  }, [statsSource]);
 
-  // Unique authors count
-  const totalPenulisCount = useMemo(() => {
+  // Unique authors count (penulis terbit vs seluruh penulis aktif)
+  const totalPenulisTerbitCount = useMemo(() => {
     const set = new Set();
-    manuscripts.forEach((m) => {
+    publishedBooks.forEach((m) => {
       set.add(m.nama_penulis_utama);
       (m.anggota_penulis || []).forEach((a) => set.add(a.nama_anggota));
     });
     return set.size;
+  }, [publishedBooks]);
+
+  const totalPenulisCount = useMemo(() => {
+    const set = new Set();
+    statsSource.forEach((m) => {
+      set.add(m.nama_penulis_utama);
+      (m.anggota_penulis || []).forEach((a) => set.add(a.nama_anggota));
+    });
+    return set.size;
+  }, [statsSource]);
+
+  const availableYears = useMemo(() => {
+    const set = new Set(['2026', '2025', '2024']);
+    manuscripts.forEach((m) => {
+      const y = (m.tanggal_terbit || m.created_at || '').substring(0, 4);
+      if (/^\d{4}$/.test(y)) set.add(y);
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [manuscripts]);
 
-  // Productivity Ranking per Department (FR-14)
+  // Productivity Ranking per Department (FR-14, mengikuti filter rentang waktu & jurusan)
   const rankingJurusan = useMemo(() => {
-    return JURUSAN_LIST.map((jur) => {
-      const jManuscripts = manuscripts.filter((m) => Number(m.id_jurusan) === Number(jur.id));
+    const sourceList = jurusanFilter === 'Semua'
+      ? JURUSAN_LIST
+      : JURUSAN_LIST.filter((j) => String(j.id) === String(jurusanFilter));
+    return sourceList.map((jur) => {
+      const jManuscripts = statsSource.filter((m) => Number(m.id_jurusan) === Number(jur.id));
       const jBukuTerbit = jManuscripts.filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published).length;
       const jBerjalan = jManuscripts.filter((m) => m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT).length;
       
@@ -113,23 +149,20 @@ export default function DirectorPortal() {
         skorProduktivitas: jBukuTerbit * 20 + jBerjalan * 5 + authorSet.size * 10
       };
     }).sort((a, b) => b.skorProduktivitas - a.skorProduktivitas);
-  }, [manuscripts]);
+  }, [statsSource, jurusanFilter]);
 
   // Filtered list for Table & Export (FR-15)
   const filteredData = useMemo(() => {
-    return manuscripts.filter((m) => {
-      const matchJurusan = jurusanFilter === 'Semua' || String(m.id_jurusan) === String(jurusanFilter);
+    return statsSource.filter((m) => {
       const matchKategori = kategoriPenulisFilter === 'Semua' || m.kategori_penulis === kategoriPenulisFilter;
-      const mYear = m.tanggal_terbit ? m.tanggal_terbit.substring(0, 4) : m.created_at?.substring(0, 4);
-      const matchTahun = tahunFilter === 'Semua' || mYear === tahunFilter;
       const matchSearch = !searchQuery ||
         m.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
         m.nama_penulis_utama.toLowerCase().includes(searchQuery.toLowerCase()) ||
         m.kode_referensi.toLowerCase().includes(searchQuery.toLowerCase());
 
-      return matchJurusan && matchKategori && matchTahun && matchSearch;
+      return matchKategori && matchSearch;
     });
-  }, [manuscripts, jurusanFilter, kategoriPenulisFilter, tahunFilter, searchQuery]);
+  }, [statsSource, kategoriPenulisFilter, searchQuery]);
 
   // Export CSV / Excel (FR-15)
   const handleExportCSV = () => {
@@ -251,9 +284,71 @@ export default function DirectorPortal() {
 
       {/* MAIN CONTENT */}
       <main ref={mainRef} style={{ gridColumn: 2, overflowY: 'auto', padding: '24px', background: '#f8fafc' }}>
-        {/* TAB 1: DASHBOARD EKSEKUTIF (FR-14) */}
+        {/* TAB 1: DASHBOARD EKSEKUTIF (FR-14 & FR-15 LIVE FILTER) */}
         {activeTab === 'dir' && (
           <div>
+            {/* FILTER BAR DASHBOARD STATISTIK (FR-15) */}
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '14px 18px', marginBottom: '20px', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'flex-end' }}>
+              <div style={{ minWidth: '200px', flex: 1 }}>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: '#475569', marginBottom: '4px' }}>Filter Jurusan:</label>
+                <select
+                  value={jurusanFilter}
+                  onChange={(e) => setJurusanFilter(e.target.value)}
+                  style={{ width: '100%', padding: '7px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                >
+                  <option value="Semua">Semua Jurusan &amp; Umum</option>
+                  {JURUSAN_LIST.map((j) => (
+                    <option key={j.id} value={j.id}>{j.nama} ({j.kode})</option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ minWidth: '140px' }}>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: '#475569', marginBottom: '4px' }}>Tahun Terbit:</label>
+                <select
+                  value={tahunFilter}
+                  onChange={(e) => setTahunFilter(e.target.value)}
+                  style={{ width: '100%', padding: '7px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                >
+                  <option value="Semua">Semua Tahun</option>
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={yr}>Tahun {yr}</option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ minWidth: '140px' }}>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: '#475569', marginBottom: '4px' }}>Dari Tanggal:</label>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  style={{ width: '100%', padding: '6px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                />
+              </div>
+              <div style={{ minWidth: '140px' }}>
+                <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: '#475569', marginBottom: '4px' }}>Sampai Tanggal:</label>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  style={{ width: '100%', padding: '6px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12px' }}
+                />
+              </div>
+              {(jurusanFilter !== 'Semua' || tahunFilter !== 'Semua' || dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJurusanFilter('Semua');
+                    setTahunFilter('Semua');
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
+                  style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#334155', padding: '7px 12px', borderRadius: '7px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
+                >
+                  Reset Filter
+                </button>
+              )}
+            </div>
+
             {/* KPI METRIC CARDS (FR-14) */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '18px', marginBottom: '24px' }}>
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
@@ -262,8 +357,8 @@ export default function DirectorPortal() {
                 </div>
                 <div>
                   <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Total Penulis Terbit</small>
-                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{totalPenulisCount}</b>
-                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600' }}>Dosen, Mhs, &amp; Umum</span>
+                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{totalPenulisTerbitCount}</b>
+                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600' }}>Dari {totalPenulisCount} Penulis Aktif</span>
                 </div>
               </div>
 
@@ -343,7 +438,7 @@ export default function DirectorPortal() {
                   <SvgDonutChart percentages={authorTypePercentages} />
                 </div>
                 <div style={{ fontSize: '11px', color: '#64748b', marginTop: '12px', borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>
-                  Mayoritas naskah dihasilkan oleh Dosen Vokasi (68%), diikuti Mahasiswa (22%) dan Umum (10%).
+                  Proporsi aktual: Dosen ({authorTypePercentages[0]}%), Mahasiswa ({authorTypePercentages[1]}%), Tendik &amp; Umum ({authorTypePercentages[2]}%).
                 </div>
               </div>
             </div>
@@ -488,8 +583,9 @@ export default function DirectorPortal() {
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
                   >
                     <option value="Semua">Semua Tahun</option>
-                    <option value="2025">Tahun 2025</option>
-                    <option value="2024">Tahun 2024</option>
+                    {availableYears.map((yr) => (
+                      <option key={yr} value={yr}>Tahun {yr}</option>
+                    ))}
                   </select>
                 </div>
               </div>

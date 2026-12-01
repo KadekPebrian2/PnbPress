@@ -4,6 +4,7 @@ import { useManuscripts } from '../../context/ManuscriptContext';
 import '../../styles/author-landing.css';
 import PnbEmblem from '../PnbEmblem';
 import ProfileMenu from '../ProfileMenu';
+import FloatingChatbot from '../FloatingChatbot';
 import {
   JURUSAN_LIST,
   KATEGORI_PENULIS,
@@ -80,6 +81,8 @@ export default function AuthorPortal() {
   const [selectedMouFile, setSelectedMouFile] = useState(null);
   const [mouFilter, setMouFilter] = useState('all'); // 'all' | 'download' | 'upload' | 'done'
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [selectedPaymentFile, setSelectedPaymentFile] = useState(null);
+  const [previewDraftModal, setPreviewDraftModal] = useState(null);
 
   const mainRef = useRef(null);
 
@@ -316,7 +319,7 @@ export default function AuthorPortal() {
                   <h1>Selamat Datang, {currentUser?.name}!</h1>
                   <p>
                     Portal Pengajuan Naskah &amp; Penerbitan Buku Resmi Politeknik Negeri Bali.
-                    Kini terhubung langsung dengan modul verifikasi AI (NLP &amp; Fuzzy Sugeno) serta produksi Mitra Deepublish.
+                    Kini terhubung langsung dengan modul verifikasi AI (NLP &amp; Fuzzy Sugeno) serta Tim Produksi PNB Press.
                   </p>
                   <div className="hb-actions">
                     <button className="btn-pri" onClick={() => go('pengajuan')}>
@@ -1171,7 +1174,19 @@ export default function AuthorPortal() {
                         <div className="pv-body">
                           <p><b>Berkas:</b> {m.file_draft_layout || 'Draft_Layout_v1.pdf'}</p>
                           <small>Ukuran B5, Font Times New Roman 11pt, Margin Mirror</small>
-                          <button className="btn-tbl" onClick={() => showToast(`Membuka ${m.file_draft_layout}...`)}>Pratinjau PDF</button>
+                          <button
+                            type="button"
+                            className="btn-tbl"
+                            onClick={() =>
+                              setPreviewDraftModal({
+                                type: 'layout',
+                                fileName: m.file_draft_layout || 'Draft_Layout_v1.pdf',
+                                manuscript: m
+                              })
+                            }
+                          >
+                            Pratinjau PDF
+                          </button>
                         </div>
                       </div>
 
@@ -1180,7 +1195,19 @@ export default function AuthorPortal() {
                         <div className="pv-body">
                           <p><b>Berkas:</b> {m.file_draft_cover || 'Draft_Cover_Mockup.jpg'}</p>
                           <small>Softcover Doff, Finishing Spot UV, Barcode Placeholder</small>
-                          <button className="btn-tbl" onClick={() => showToast(`Membuka ${m.file_draft_cover}...`)}>Pratinjau Cover</button>
+                          <button
+                            type="button"
+                            className="btn-tbl"
+                            onClick={() =>
+                              setPreviewDraftModal({
+                                type: 'cover',
+                                fileName: m.file_draft_cover || 'Draft_Cover_Mockup.jpg',
+                                manuscript: m
+                              })
+                            }
+                          >
+                            Pratinjau Cover
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1335,7 +1362,7 @@ export default function AuthorPortal() {
                 <div className="faq-item">
                   <h4>1. Bagaimana alur 8 status penerbitan buku di PNB Press?</h4>
                   <p>
-                    Alur dimulai dari: (1) Menunggu Pengecekan Awal oleh AI &amp; Admin, (2) Penandatanganan MoU Penulis, (3) Antrean Review &amp; Produksi Mitra Deepublish, (4) Menunggu Feedback Draft Cover &amp; Layout, (5) Revisi Draft (jika ada catatan), (6) Menunggu Pembayaran Administrasi setelah di-ACC, (7) Proses Pengajuan ISBN Perpusnas &amp; Tayang Katalog, hingga (8) Selesai / Siap Terbit.
+                    Alur dimulai dari: (1) Menunggu Pengecekan Awal oleh AI &amp; Admin, (2) Penandatanganan MoU Penulis, (3) Antrean Review &amp; Produksi Tim Penerbitan PNB Press, (4) Menunggu Feedback Draft Cover &amp; Layout, (5) Revisi Draft (jika ada catatan), (6) Menunggu Pembayaran Administrasi setelah di-ACC, (7) Proses Pengajuan ISBN Perpusnas &amp; Tayang Katalog, hingga (8) Selesai / Siap Terbit.
                   </p>
                 </div>
                 <div className="faq-item">
@@ -1407,6 +1434,16 @@ export default function AuthorPortal() {
                   <p className="ai-note"><b>Catatan AI:</b> {activeDetailNaskah.ai_catatan || 'Naskah memenuhi standar kelayakan PNB Press.'}</p>
                 </div>
               </div>
+
+              {/* Catatan Admin PNB bila ada revisi awal */}
+              {activeDetailNaskah.catatan_penolakan && (
+                <div className="det-section">
+                  <h4>Catatan Revisi Berkas Awal (Admin PNB):</h4>
+                  <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', padding: '10px 12px', borderRadius: '8px', fontSize: '12.5px' }}>
+                    {activeDetailNaskah.catatan_penolakan}
+                  </div>
+                </div>
+              )}
 
               {/* Audit Log (Section 5.3: riwayat_status_naskah) */}
               <div className="det-section">
@@ -1650,8 +1687,15 @@ export default function AuthorPortal() {
                   cursor: 'pointer'
                 }}
               >
-                <input type="file" accept=".pdf,.jpg,.jpeg,.png" style={{ display: 'none' }} />
-                <b style={{ color: '#1e3a8a', fontSize: '13.5px' }}>Pilih Bukti Transfer (.pdf / .jpg)</b>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  style={{ display: 'none' }}
+                  onChange={(e) => setSelectedPaymentFile(e.target.files?.[0] || null)}
+                />
+                <b style={{ color: '#1e3a8a', fontSize: '13.5px' }}>
+                  {selectedPaymentFile ? `Berkas Terpilih: ${selectedPaymentFile.name}` : 'Pilih Bukti Transfer (.pdf / .jpg)'}
+                </b>
                 <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
                   Klik untuk memilih berkas bukti transfer bank
                 </span>
@@ -1664,6 +1708,7 @@ export default function AuthorPortal() {
                 onClick={() => {
                   setPaymentModalOpen(false);
                   setActiveDetailNaskah(null);
+                  setSelectedPaymentFile(null);
                 }}
               >
                 Batal
@@ -1672,9 +1717,13 @@ export default function AuthorPortal() {
                 type="button"
                 className="btn-pri"
                 onClick={() => {
-                  uploadPaymentReceipt(activeDetailNaskah.id, `Bukti_Bayar_${activeDetailNaskah.kode_referensi}.jpg`);
+                  const fileName = selectedPaymentFile
+                    ? selectedPaymentFile.name
+                    : `Bukti_Bayar_${activeDetailNaskah.kode_referensi}.jpg`;
+                  uploadPaymentReceipt(activeDetailNaskah.id, fileName);
                   setPaymentModalOpen(false);
                   setActiveDetailNaskah(null);
+                  setSelectedPaymentFile(null);
                 }}
               >
                 Kirim Bukti Pembayaran
@@ -1683,6 +1732,74 @@ export default function AuthorPortal() {
           </div>
         </div>
       )}
+
+      {/* MODAL PRATINJAU DRAFT LAYOUT & COVER (FR-09) */}
+      {previewDraftModal && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target.classList.contains('modal-overlay')) setPreviewDraftModal(null);
+          }}
+        >
+          <div className="modal-card" style={{ maxWidth: '560px' }}>
+            <div className="modal-hd">
+              <h3>
+                {previewDraftModal.type === 'cover' ? 'Pratinjau Desain Sampul (Cover)' : 'Pratinjau Draft Layout Interior'}
+              </h3>
+              <button type="button" className="c-btn" onClick={() => setPreviewDraftModal(null)}>✕</button>
+            </div>
+            <div className="modal-body">
+              <div style={{ marginBottom: '12px' }}>
+                <span className="ref-tag">{previewDraftModal.manuscript.kode_referensi}</span>
+                <h4 style={{ margin: '6px 0 2px', color: '#0f172a' }}>{previewDraftModal.manuscript.judul}</h4>
+                <small style={{ color: '#64748b' }}>Berkas: <b>{previewDraftModal.fileName}</b> · Tim Produksi PNB Press</small>
+              </div>
+              {previewDraftModal.type === 'cover' ? (
+                <div style={{ textAlign: 'center', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
+                  <img
+                    src={
+                      previewDraftModal.manuscript.file_cover_final ||
+                      'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=500&auto=format&fit=crop&q=80'
+                    }
+                    alt={previewDraftModal.manuscript.judul}
+                    style={{ maxHeight: '240px', borderRadius: '8px', objectFit: 'cover', boxShadow: '0 8px 20px rgba(0,0,0,0.12)' }}
+                  />
+                  <p style={{ fontSize: '12px', color: '#475569', marginTop: '10px', marginBottom: 0 }}>
+                    Spesifikasi: Softcover Doff · Finishing Spot UV · Identitas Resmi Penerbit PNB Press
+                  </p>
+                </div>
+              ) : (
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', fontSize: '12.5px', color: '#334155', lineHeight: 1.6 }}>
+                  <b>Ringkasan Spesifikasi Tata Letak Isi:</b>
+                  <ul style={{ margin: '8px 0 0 18px', padding: 0 }}>
+                    <li>Format Kertas: Standar UNESCO / B5 (18,2 x 25,7 cm)</li>
+                    <li>Tipografi: Times New Roman 11 pt, Spasi 1.15, Margin Mirror</li>
+                    <li>Estimasi Tebal Isi: {previewDraftModal.manuscript.ai_jumlah_halaman || 150} Halaman</li>
+                    <li>Kelengkapan Struktur Awal: {previewDraftModal.manuscript.ai_skor_struktur || 100}% sesuai standar PNB Press</li>
+                  </ul>
+                </div>
+              )}
+            </div>
+            <div className="modal-ft">
+              <button
+                type="button"
+                className="btn-sec"
+                onClick={() => {
+                  showToast(`Mengunduh berkas ${previewDraftModal.fileName}...`);
+                }}
+              >
+                Unduh Berkas Asli
+              </button>
+              <button type="button" className="btn-pri" onClick={() => setPreviewDraftModal(null)}>
+                Tutup Pratinjau
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FR-16: Chatbot Bantuan / Asisten Virtual PNB Press (sesi sementara di Dashboard Penulis) */}
+      <FloatingChatbot modeLabel="Asisten Virtual Portal Penulis PNB Press" />
     </div>
   );
 }
