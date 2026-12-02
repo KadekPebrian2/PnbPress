@@ -76,8 +76,20 @@ class TestPnbPressAiEngine(unittest.TestCase):
             self.fail("Expected StopIteration with fallback return value")
         except StopIteration as stop:
             res = stop.value
-        self.assertEqual(res["provider"], "local-kb-fallback")
+        self.assertEqual(res["provider"], "local-rag-guardrail")
+        self.assertFalse(res["off_topic_refused"])
         self.assertIn("ISBN", res["reply"])
+
+    def test_chatbot_guardrail_refuses_off_topic(self):
+        coro = ask_gemini_or_fallback("Bagaimana cara membuat resep nasi goreng spesial?")
+        try:
+            coro.send(None)
+            self.fail("Expected StopIteration with guardrail return value")
+        except StopIteration as stop:
+            res = stop.value
+        self.assertEqual(res["provider"], "local-rag-guardrail")
+        self.assertTrue(res["off_topic_refused"])
+        self.assertIn("PNB Press", res["reply"])
 
 
 if __name__ == "__main__":

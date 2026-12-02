@@ -111,6 +111,19 @@ export const api = {
       )}&naskah_id=${encodeURIComponent(naskah_id)}`
     ),
 
+  // Chatbot Bantuan Asisten Virtual PNB Press (FR-16: POST /api/chatbot)
+  chatbot: async (message, history = []) => {
+    const res = await fetch('/api/chatbot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, history }),
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return res.json();
+  },
+
   // Dashboard Direktur & Ekspor Laporan (FR-14, FR-15)
   getDirectorStats: () => request('/director/stats'),
   getDirectorReport: (params = {}) => {

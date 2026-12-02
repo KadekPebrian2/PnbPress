@@ -162,6 +162,32 @@ export function ManuscriptProvider({ children }) {
     notify('MoU Berhasil Diunggah', 'Status naskah beralih ke "Menunggu MoU Penulis"', 'info');
   };
 
+  // 2b. Admin Meminta Revisi / Menolak Kelayakan Awal (FR-05: catatan_penolakan)
+  const requestInitialRevision = (id, catatan) => {
+    const nowStr = new Date().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+    setManuscripts((prev) =>
+      prev.map((m) => {
+        if (m.id !== id) return m;
+        return {
+          ...m,
+          catatan_penolakan: catatan,
+          updated_at: new Date().toISOString(),
+          riwayat_status_naskah: [
+            ...m.riwayat_status_naskah,
+            {
+              status_sebelumnya: m.status,
+              status_baru: m.status,
+              diubah_oleh: 'Admin PNB Press',
+              keterangan: `Catatan perbaikan berkas awal dari Admin: "${catatan}"`,
+              waktu: nowStr
+            }
+          ]
+        };
+      })
+    );
+    notify('Catatan Revisi Awal Dikirim', 'Penulis telah menerima catatan perbaikan kelayakan awal.', 'warning');
+  };
+
   // 3. Penulis Mengunggah MoU Bertanda Tangan (Penulis)
   const uploadSignedMou = (id, mouTtdFileName = 'MoU_Bertanda_Tangan_Penulis.pdf') => {
     const nowStr = new Date().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
@@ -179,14 +205,14 @@ export function ManuscriptProvider({ children }) {
               status_sebelumnya: m.status,
               status_baru: STATUS_NASKAH.MOU_DITERIMA_MENUNGGU_REVIEW,
               diubah_oleh: 'Penulis',
-              keterangan: 'Dokumen MoU bertanda tangan berhasil diunggah. Naskah masuk ke antrean Mitra Deepublish.',
+              keterangan: 'Dokumen MoU bertanda tangan berhasil diunggah. Naskah masuk ke antrean produksi Tim Penerbitan PNB Press.',
               waktu: nowStr
             }
           ]
         };
       })
     );
-    notify('MoU Diterima', 'Naskah masuk antrean review & produksi Mitra Deepublish', 'success');
+    notify('MoU Diterima', 'Naskah masuk ke antrean review & produksi PNB Press.', 'success');
   };
 
   // 4. Mitra Unggah Draft Layout & Draft Cover (Mitra Deepublish -> Notifikasi PNB Press)
@@ -252,7 +278,7 @@ export function ManuscriptProvider({ children }) {
         };
       })
     );
-    notify('Catatan Revisi Terkirim', 'Status naskah beralih ke "Revisi Draft" untuk disempurnakan Mitra', 'warning');
+    notify('Catatan Revisi Terkirim', 'Status naskah beralih ke "Revisi Draft" untuk ditindaklanjuti Tim Produksi PNB Press.', 'warning');
   };
 
   // 6. Penulis Menyetujui Draft (ACC) (Penulis)
@@ -398,6 +424,7 @@ export function ManuscriptProvider({ children }) {
         manuscripts,
         submitManuscript,
         approveAndUploadMou,
+        requestInitialRevision,
         uploadSignedMou,
         uploadDraftProduction,
         submitRevisionNotes,

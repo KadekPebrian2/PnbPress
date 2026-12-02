@@ -198,3 +198,245 @@ button, input, select, textarea {
     transition: none !important;
   }
 }
+
+/* ===================================================
+   FLOATING CHATBOT ASISTEN PNB PRESS (FR-16)
+   Tersedia di Halaman Web Publik & Dashboard Penulis
+   =================================================== */
+.pnb-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 90;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 0;
+  background: #1e3a8a;
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 10px 28px rgba(12, 26, 82, .38);
+  transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.pnb-fab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #fbc02d;
+  animation: pnbPulse 2.4s infinite;
+}
+
+@keyframes pnbPulse {
+  to { transform: scale(1.45); opacity: 0; }
+}
+
+.pnb-fab:hover {
+  transform: scale(1.08);
+  box-shadow: 0 14px 32px rgba(12, 26, 82, .48);
+}
+
+.pnb-fab svg {
+  width: 26px;
+  height: 26px;
+  grid-area: 1/1;
+  transition: opacity .25s ease, transform .25s ease;
+}
+
+.pnb-fab .x { opacity: 0; transform: rotate(-90deg); }
+.pnb-fab.on .x { opacity: 1; transform: none; }
+.pnb-fab.on .c { opacity: 0; transform: rotate(90deg); }
+.pnb-fab.on::after { display: none; }
+
+.pnb-cw {
+  position: fixed;
+  right: 24px;
+  bottom: 94px;
+  z-index: 91;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  height: 500px;
+  max-height: calc(100vh - 120px);
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(12, 26, 82, .28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(20px) scale(.96);
+  transform-origin: bottom right;
+  transition: opacity .3s ease, transform .3s cubic-bezier(.2, .7, .2, 1), visibility .3s;
+}
+
+.pnb-cw.on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.pnb-ch2 {
+  background: linear-gradient(135deg, #1e3a8a, #0c1a52);
+  color: #fff;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pnb-ch2 b {
+  display: block;
+  font-size: 14.5px;
+  line-height: 1.2;
+}
+
+.pnb-ch2 small {
+  color: #c7d3f5;
+  font-size: 11.5px;
+}
+
+.pnb-ch-reset {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s;
+}
+
+.pnb-ch-reset:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.pnb-cm {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #f8fafc;
+}
+
+.pnb-m {
+  max-width: 84%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.pnb-m.bot {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  border-bottom-left-radius: 4px;
+  align-self: flex-start;
+}
+
+.pnb-m.me {
+  background: #1e3a8a;
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+  align-self: flex-end;
+}
+
+.pnb-ty i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: #94a3b8;
+  animation: pnbBounce 1s infinite;
+}
+
+.pnb-ty i:nth-child(2) { animation-delay: .15s; }
+.pnb-ty i:nth-child(3) { animation-delay: .3s; }
+
+@keyframes pnbBounce {
+  50% { transform: translateY(-5px); }
+}
+
+.pnb-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 10px 14px 4px;
+  background: #f8fafc;
+  border-top: 1px solid #f1f5f9;
+}
+
+.pnb-chips button {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e3a8a;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+
+.pnb-chips button:hover {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #ffffff;
+}
+
+.pnb-cf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: #f8fafc;
+}
+
+.pnb-cf input {
+  flex: 1;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 9px 15px;
+  font-size: 13px;
+  outline: 0;
+  background: #ffffff;
+}
+
+.pnb-cf input:focus {
+  border-color: #1e3a8a;
+}
+
+.pnb-cf button {
+  border: 0;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  background: #fbc02d;
+  color: #0f172a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform .15s ease;
+}
+
+.pnb-cf button:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+
+.pnb-cf button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

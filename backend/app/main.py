@@ -59,6 +59,7 @@ app.include_router(naskah.router, prefix=settings.API_PREFIX)
 app.include_router(files.router, prefix=settings.API_PREFIX)
 app.include_router(director.router, prefix=settings.API_PREFIX)
 app.include_router(ai.router, prefix=settings.API_PREFIX)
+app.include_router(ai.public_chatbot_router)  # FR-16: POST /api/chatbot
 
 
 @app.get("/", tags=["Root"])
