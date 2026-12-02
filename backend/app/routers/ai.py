@@ -27,6 +27,7 @@ class PreviewEvaluateRequest(BaseModel):
     judul: str = Field(..., min_length=3, max_length=255)
     deskripsi: str = Field(..., min_length=10)
     teks_naskah: str = Field(default="")
+    pembanding: List[str] = Field(default_factory=list)
 
 
 @router.get("/status")
@@ -50,7 +51,7 @@ def preview_ai_screening(payload: PreviewEvaluateRequest, request: Request):
     """Uji langsung Modul AI Cek Naskah (NLP + Fuzzy Sugeno Orde Nol) pada teks/naskah."""
     check_rate_limit(f"ai_eval:{get_client_ip(request)}", max_requests=20, window_seconds=60)
     combined = f"{payload.judul}\n{payload.deskripsi}\n{payload.teks_naskah}"
-    result = evaluate_manuscript_sync(file_path=None, metadata_text=combined, corpus_texts=[])
+    result = evaluate_manuscript_sync(file_path=None, metadata_text=combined, corpus_texts=payload.pembanding)
     return result
 
 

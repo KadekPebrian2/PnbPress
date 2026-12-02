@@ -42,13 +42,49 @@ ATURAN KETAT (GUARDRAILS FR-16):
 - Jawab dengan Bahasa Indonesia yang sopan, singkat, jelas, dan terstruktur.
 """.strip()
 
-# Pengetahuan Lokal Terstruktur untuk mode fallback bila GEMINI_API_KEY belum diisi
-# Urutan ditaruh dari topik spesifik ke umum dan selalu menggunakan word boundary (\b)
-# agar kata seperti "bagaimana" tidak salah cocok dengan "ai".
+# =====================================================================
+# JAWABAN INSTAN UNTUK TOMBOL QUICK REPLY / FAQ CHIPS FRONTEND
+# =====================================================================
+_QUICK_FAQ_ANSWERS: Dict[str, str] = {
+    "alur 8 tahap": (
+        "Alur penerbitan di PNB Press terdiri dari 8 tahapan: "
+        "(1) Menunggu Pengecekan Awal (AI & Admin), "
+        "(2) Menunggu MoU Penulis, "
+        "(3) MoU Diterima & Review Produksi, "
+        "(4) Menunggu Feedback Penulis (Draft Layout & Cover), "
+        "(5) Revisi Draft (bila perlu), "
+        "(6) Menunggu Pembayaran Administrasi setelah ACC, "
+        "(7) Proses Pengajuan ISBN & Tayang Katalog Pra-ISBN, hingga "
+        "(8) Selesai / Siap Terbit ber-ISBN resmi Perpusnas RI."
+    ),
+    "syarat naskah": (
+        "Klik \"Ajukan Naskah Baru\" di Dashboard Penulis. Unggah naskah (.docx/.pdf maks. 50 MB) "
+        "yang memuat 6 struktur standar buku (Halaman Judul, Kata Pengantar, Daftar Isi, "
+        "Bab/Isi Utama, Daftar Pustaka, Profil Penulis). Modul AI kami akan mengecek "
+        "kelayakan awal secara otomatis."
+    ),
+    "proses mou & isbn": (
+        "Setelah lolos verifikasi awal Admin, unduh template MoU pada tab 'Dokumen MoU' di Dashboard Penulis, "
+        "tandatangani (basah/TTE), lalu unggah kembali dalam format PDF. Sedangkan pengajuan ISBN diproses "
+        "setelah Anda menyetujui (ACC) draft dan mengunggah bukti transfer administrasi Rp 1.500.000; "
+        "buku langsung tayang sebagai Pra-ISBN hingga nomor ISBN resmi Perpusnas RI terbit."
+    ),
+    "beli via wa": (
+        "Untuk membeli buku terbitan PNB Press, buka halaman Katalog Buku Publik (tanpa perlu login), "
+        "klik buku yang diminati untuk membaca sinopsis dan harga, lalu tekan tombol \"Beli via WA\". "
+        "Anda akan langsung diarahkan ke WhatsApp dengan format pesan otomatis berisi Kode Referensi dan Judul Buku."
+    ),
+}
+
+# Pengetahuan Lokal Terstruktur untuk mode fallback bila GEMINI_API_KEY belum diisi / offline
 _LOCAL_RAG_KB = [
     (
         r"\b(halo|hai|hi|selamat\s*(pagi|siang|sore|malam)|assalamualaikum|om\s*swastiastu)\b",
         "Halo! Saya Asisten Virtual PNB Press Politeknik Negeri Bali. Ada yang bisa saya bantu seputar pengajuan naskah, alur 8 tahapan penerbitan, pengurusan ISBN, atau pembelian buku di katalog kami?"
+    ),
+    (
+        r"\bmou\b.*\bisbn\b|\bisbn\b.*\bmou\b",
+        _QUICK_FAQ_ANSWERS["proses mou & isbn"]
     ),
     (
         r"\b(co-author|tim|anggota|bersama|kelompok|penulis\s*pendamping)\b",
@@ -72,7 +108,7 @@ _LOCAL_RAG_KB = [
     ),
     (
         r"\b(beli|pesan|wa|whatsapp|harga\s*buku|distributor|stok)\b",
-        "Untuk membeli buku terbitan PNB Press, buka halaman Katalog Buku Publik, klik buku yang Anda minati untuk membaca sinopsisnya, lalu klik tombol 'Beli via WA'. Pesan WhatsApp otomatis berisi Kode Referensi dan Judul Buku akan langsung dibuat untuk Anda."
+        _QUICK_FAQ_ANSWERS["beli via wa"]
     ),
     (
         r"\b(ai|fuzzy|sugeno|nlp|plagiasi|plagiarisme|kemiripan|tfidf|tf-idf|skor|cek\s*naskah|skrining)\b",
@@ -84,11 +120,11 @@ _LOCAL_RAG_KB = [
     ),
     (
         r"\b(alur|tahap|tahapan|status|langkah|proses\s*terbit|cara\s*terbit|menerbitkan)\b",
-        "Alur penerbitan di PNB Press terdiri dari 8 tahapan: (1) Menunggu Pengecekan Awal (AI & Admin), (2) Menunggu MoU Penulis, (3) MoU Diterima & Review Produksi, (4) Menunggu Feedback Penulis (Draft Layout & Cover), (5) Revisi Draft (bila perlu), (6) Menunggu Pembayaran Administrasi setelah ACC, (7) Proses Pengajuan ISBN & Tayang Katalog Pra-ISBN, hingga (8) Selesai / Siap Terbit ber-ISBN resmi Perpusnas RI."
+        _QUICK_FAQ_ANSWERS["alur 8 tahap"]
     ),
     (
         r"\b(syarat|struktur|komponen|format|docx|pdf|halaman|ajukan|daftar\s*isi|pustaka|naskah)\b",
-        "Untuk mengajukan naskah: masuk ke menu 'Pengajuan Baru' di Dashboard Penulis, siapkan berkas berformat .docx atau .pdf (maks. 50 MB) yang memuat 6 struktur standar buku (Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, dan Profil Penulis). Anda juga bisa menambahkan Co-Author secara langsung tanpa mewajibkan mereka punya akun."
+        _QUICK_FAQ_ANSWERS["syarat naskah"]
     ),
     (
         r"\b(login|register|daftar|akun|jurusan|umum|eksternal|role|peran|siapa\s*kamu)\b",
@@ -122,7 +158,7 @@ def guardrail_and_local_rag_reply(question: str) -> Dict[str, object]:
                 "provider": "local-rag-guardrail",
                 "reply": reply,
                 "off_topic_refused": False,
-                "note": "Menggunakan Knowledge Base Panduan PNB Press (GEMINI_API_KEY belum diisi).",
+                "note": "Menggunakan Knowledge Base Panduan PNB Press.",
             }
 
     # 2. Guardrails: tolak sopan bila pertanyaan sama sekali di luar konteks PNB Press
@@ -155,14 +191,27 @@ async def ask_gemini_or_fallback(
     history: Optional[List[Dict[str, str]]] = None,
 ) -> Dict[str, object]:
     """
-    FR-16: Layanan AI Chatbot Asisten Virtual PNB Press.
-    - Menerima pesan terbaru dan riwayat percakapan sementara dari sesi browser Frontend.
-    - Jika GEMINI_API_KEY diisi di backend/.env -> memanggil Gemini API dengan System Prompt + Guardrails.
-    - Jika GEMINI_API_KEY masih kosong -> otomatis menjalankan guardrail_and_local_rag_reply().
+    FR-16: Layanan AI Chatbot Asisten Virtual PNB Press (Hybrid FAQ Instan + Gemini API).
+    - Jika pesan berasal dari klik tombol Quick Reply FAQ -> langsung jawab instan tanpa memakan kuota API.
+    - Jika pesan ketik bebas & GEMINI_API_KEY diisi -> panggil Gemini API dengan System Prompt + Guardrails.
+    - Jika GEMINI_API_KEY kosong atau API gagal -> otomatis fallback ke guardrail_and_local_rag_reply().
     """
+    q_normalized = re.sub(r"\s+", " ", question.strip().lower())
+
+    # Jalur 1: Jawaban instan untuk 4 tombol FAQ Chips di UI Frontend
+    if q_normalized in _QUICK_FAQ_ANSWERS:
+        return {
+            "provider": "instant-faq-chip",
+            "reply": _QUICK_FAQ_ANSWERS[q_normalized],
+            "off_topic_refused": False,
+            "note": "Jawaban instan dari Quick Reply FAQ PNB Press.",
+        }
+
+    # Jalur 2: Fallback lokal bila API Key belum dikonfigurasi
     if not settings.GEMINI_API_KEY:
         return guardrail_and_local_rag_reply(question)
 
+    # Jalur 3: Gemini API untuk pertanyaan bebas (free-text) dengan riwayat sesi browser
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
         f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
@@ -206,7 +255,7 @@ async def ask_gemini_or_fallback(
                     "provider": f"gemini:{settings.GEMINI_MODEL}",
                     "reply": text,
                     "off_topic_refused": False,
-                    "note": "Gemini API Free Tier + System Prompt RAG PNB Press aktif.",
+                    "note": "Gemini API + System Prompt RAG PNB Press aktif.",
                 }
     except Exception:
         pass

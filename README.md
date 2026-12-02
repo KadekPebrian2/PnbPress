@@ -22,7 +22,7 @@ TestReact/
     │   ├── schemas/           # Validasi Pydantic request/response
     │   ├── routers/           # Endpoint Auth, Katalog Publik, Alur 8 Status, Files, Direktur, AI
     │   └── services/          # AI (NLP + TF-IDF + Fuzzy Sugeno), Gemini Opsional, Email, Storage, Ekspor
-    ├── sql/schema.sql         # DDL PostgreSQL lengkap (Supabase / Neon)
+    ├── sql/schema.sql         # DDL PostgreSQL lengkap (Supabase)
     ├── tests/                 # Unit test AI Engine
     ├── requirements.txt       # Daftar dependensi Python
     ├── .env                   # Konfigurasi rahasia server (DB, JWT, Gemini, SMTP)
