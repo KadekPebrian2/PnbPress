@@ -1,6 +1,61 @@
 from datetime import date, datetime
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
+from pydantic import BaseModel, ConfigDict, Field
+
+
+StatusNaskahLiteral = Literal[
+    "Menunggu Pengecekan Awal",
+    "Menunggu MoU Penulis",
+    "MoU Diterima, Menunggu Review",
+    "Menunggu Feedback Penulis",
+    "Revisi Draft",
+    "Menunggu Pembayaran Administrasi",
+    "Proses Pengajuan ISBN",
+    "Selesai / Siap Terbit",
+]
+
+
+class UpdateStatusNaskahRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status_baru: StatusNaskahLiteral = Field(
+        ...,
+        description="Target status berikutnya pada alur 8 tahap PNB Press",
+    )
+    keterangan: str = Field(
+        ...,
+        min_length=3,
+        max_length=1000,
+        description="Catatan verifikasi, revisi draft, validasi bayar, atau nomor ISBN",
+    )
+
+
+class RiwayatStatusResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    id_naskah: str
+    status_sebelumnya: Optional[str] = None
+    status_baru: str
+    diubah_oleh: Optional[str] = None
+    keterangan: Optional[str] = None
+    waktu_perubahan: datetime
+
+
+class UpdateStatusNaskahResponse(BaseModel):
+    message: str
+    id_naskah: str
+    status_sebelumnya: str
+    status_baru: str
+    riwayat: RiwayatStatusResponse
+
+
+class RiwayatListResponse(BaseModel):
+    id_naskah: str
+    judul_naskah: str
+    status_saat_ini: str
+    total_riwayat: int
+    riwayat: List[RiwayatStatusResponse]
 
 
 class AnggotaPenulisInput(BaseModel):

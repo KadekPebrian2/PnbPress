@@ -2,6 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
+from ..core.config import settings
+from ..schemas.auth import GoogleLoginRequest
 from ..core.security import (
     check_rate_limit,
     create_access_token,
@@ -18,7 +22,6 @@ from ..schemas.auth import (
     TokenResponse,
     UserOut,
 )
-
 router = APIRouter(prefix="/auth", tags=["Autentikasi & RBAC (FR-01, FR-02)"])
 
 
@@ -84,3 +87,76 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 def get_me(current_user: User = Depends(get_current_user)):
     """Ambil profil akun yang sedang aktif berdasarkan JWT token."""
     return UserOut.model_validate(current_user)
+
+@router.post("/google")
+def login_with_google(
+    payload: GoogleLoginRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """
+    Memverifikasi Google ID Token khusus aktor Penulis.
+    Jika email belum ada di database, akun otomatis dibuat dengan role='penulis',
+    lalu server mengembalikan JWT PNB Press.
+    """
+    check_rate_limit(f"google_login:{get_client_ip(request)}", max_requests=15, window_seconds=60)
+
+    if not settings.GOOGLE_CLIENT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="GOOGLE_CLIENT_ID belum dikonfigurasi pada server.",
+        )
+
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            payload.credential,
+            google_requests.Request(),
+            settings.GOOGLE_CLIENT_ID,
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token Google tidak valid atau sudah kedaluwarsa.",
+        )
+
+    if not idinfo.get("email_verified"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email Google belum terverifikasi.",
+        )
+
+    email = idinfo["email"].strip().lower()
+    nama_google = idinfo.get("name") or email.split("@")[0]
+
+    user = db.query(User).filter(User.email == email).first()
+
+    if user:
+        # Cegah email Admin, Direktur, atau Mitra masuk lewat portal Penulis
+        if user.role != "penulis":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Akun ini terdaftar sebagai '{user.role}'. Silakan login melalui portal resmi.",
+            )
+    else:
+        # Daftarkan Penulis baru secara otomatis ke Supabase
+        user = User(
+            nama=nama_google,
+            email=email,
+            password_hash="google_oauth_only",
+            role="penulis",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    access_token = create_access_token(user_id=user.id, email=user.email, role=user.role)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "nama": user.nama,
+            "email": user.email,
+            "role": user.role,
+        },
+    }

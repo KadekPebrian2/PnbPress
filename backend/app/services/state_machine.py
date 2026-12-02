@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from ..models.models import Naskah, RiwayatStatusNaskah
@@ -23,12 +24,23 @@ ALLOWED_TRANSITIONS = {
     StatusNaskah.MENUNGGU_FEEDBACK_PENULIS: {
         StatusNaskah.REVISI_DRAFT,
         StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI,
-        StatusNaskah.MENUNGGU_FEEDBACK_PENULIS,  # Pembaruan draft oleh Mitra
+        StatusNaskah.Menunggu_FEEDBACK_PENULIS if hasattr(StatusNaskah, "Menunggu_FEEDBACK_PENULIS") else StatusNaskah.MENUNGGU_FEEDBACK_PENULIS,
     },
     StatusNaskah.REVISI_DRAFT: {StatusNaskah.MENUNGGU_FEEDBACK_PENULIS},
     StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI: {StatusNaskah.PROSES_PENGAJUAN_ISBN},
     StatusNaskah.PROSES_PENGAJUAN_ISBN: {StatusNaskah.SELESAI_SIAP_TERBIT},
     StatusNaskah.SELESAI_SIAP_TERBIT: set(),
+}
+
+# Peran yang berwenang melakukan transisi ke status tujuan
+ALLOWED_ROLES_FOR_TARGET = {
+    StatusNaskah.MENUNGGU_MOU_PENULIS: {"admin_pnb"},
+    StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW: {"penulis", "admin_pnb"},
+    StatusNaskah.MENUNGGU_FEEDBACK_PENULIS: {"mitra", "admin_pnb"},
+    StatusNaskah.REVISI_DRAFT: {"penulis"},
+    StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI: {"penulis", "admin_pnb"},
+    StatusNaskah.PROSES_PENGAJUAN_ISBN: {"admin_pnb"},
+    StatusNaskah.SELESAI_SIAP_TERBIT: {"mitra", "admin_pnb"},
 }
 
 
@@ -38,8 +50,9 @@ def transition_naskah_status(
     new_status: str,
     actor_user_id: str,
     keterangan: str,
+    actor_role: Optional[str] = None,
 ) -> RiwayatStatusNaskah:
-    """Validasi perpindahan status alur 8 tahap dan catat otomatis ke riwayat_status_naskah."""
+    """Validasi perpindahan status alur 8 tahap, cek peran, dan catat otomatis ke riwayat_status_naskah."""
     current = naskah.status
     allowed = ALLOWED_TRANSITIONS.get(current, set())
     if new_status not in allowed:
@@ -47,6 +60,14 @@ def transition_naskah_status(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Transisi status tidak valid dari '{current}' ke '{new_status}'.",
         )
+
+    if actor_role:
+        allowed_roles = ALLOWED_ROLES_FOR_TARGET.get(new_status, set())
+        if allowed_roles and actor_role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Peran '{actor_role}' tidak berwenang mengubah status ke '{new_status}'.",
+            )
 
     audit = RiwayatStatusNaskah(
         id_naskah=naskah.id,

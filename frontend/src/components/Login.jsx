@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth, DUMMY_ACCOUNTS } from '../context/AuthContext';
 import PnbEmblem from './PnbEmblem';
+import { GoogleLogin } from '@react-oauth/google';
 
 function GoogleIcon({ size = 18 }) {
   return (
@@ -26,11 +27,10 @@ function GoogleIcon({ size = 18 }) {
 }
 
 export default function Login() {
-  const { login, loginWithCredentials, registerAccount, setViewPublicLanding, showToast } = useAuth();
-
+  const { login, loginWithCredentials, registerAccount, setViewPublicLanding, showToast, loginWithGoogle } = useAuth();
+  const enableGoogleLogin = import.meta.env.VITE_ENABLE_GOOGLE_LOGIN === 'true';
   const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [googleOpen, setGoogleOpen] = useState(false);
-
   // Login form state
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -57,6 +57,14 @@ export default function Login() {
     }
   };
 
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setLoginError('');
+    try {
+      await loginWithGoogle(credentialResponse.credential);
+    } catch (err) {
+      setLoginError(err.message || 'Login dengan Google gagal.');
+    }
+  };
   const handleRegisterSubmit = (e) => {
     e.preventDefault();
     setRegError('');
@@ -824,10 +832,18 @@ export default function Login() {
 
               <div className="auth-div">atau daftar melalui</div>
 
-              <button type="button" className="auth-google" onClick={() => setGoogleOpen(true)}>
-                <GoogleIcon />
-                <span>Daftar menggunakan Google</span>
-              </button>
+            {enableGoogleLogin && (
+            <div className="mt-4 flex justify-center">
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={() => setLoginError('Autentikasi Google dibatalkan atau gagal.')}
+                theme="outline"
+                size="large"
+                text="signin_with"
+                shape="rectangular"
+              />
+            </div>
+          )}
 
               <div className="auth-switch">
                 Sudah memiliki akun?{' '}

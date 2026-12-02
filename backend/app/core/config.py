@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from typing import List
 
+GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
+
 try:
     from dotenv import load_dotenv
 except ImportError:
@@ -58,7 +60,7 @@ class Settings:
 
     # Opsional: Gemini API Free Tier (aistudio.google.com) untuk Chatbot/Review Ringkasan
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
     # White-Label SMTP Email Service (FR-08)
     SMTP_ENABLED: bool = os.getenv("SMTP_ENABLED", "false").lower() == "true"
