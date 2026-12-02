@@ -8,13 +8,16 @@ from sqlalchemy.orm import Session
 from ..core.config import settings
 from ..core.database import get_db
 from ..core.security import get_current_user, require_roles
-from ..models.models import AnggotaPenulis, Jurusan, Naskah, RevisiNaskah, User
+from ..models.models import AnggotaPenulis, Jurusan, Naskah, RevisiNaskah, RiwayatStatusNaskah, User
 from ..schemas.naskah import (
     AnggotaPenulisInput,
     CatalogUpdateRequest,
     IsbnInputRequest,
     NaskahOut,
     RevisiNoteRequest,
+    RiwayatListResponse,
+    UpdateStatusNaskahRequest,
+    UpdateStatusNaskahResponse,
     ValidatePaymentRequest,
 )
 from ..services.ai_engine import run_ai_evaluation_background
@@ -25,22 +28,28 @@ from ..services.storage_service import save_upload_file
 router = APIRouter(prefix="/naskah", tags=["Alur 8 Status Penerbitan (FR-03 s/d FR-12)"])
 
 
+def _mask_white_label(actor_name: str, actor_role: str, keterangan_text: str, viewer_role: str) -> tuple[str, str]:
+    """Sembunyikan identitas Mitra jika dilihat oleh Penulis (White-Label FR-08)."""
+    if viewer_role == "penulis":
+        if actor_role == "mitra" or "mitra" in actor_name.lower() or "deepublish" in actor_name.lower():
+            actor_name = "Tim Produksi PNB Press"
+        keterangan_text = (
+            keterangan_text.replace("Mitra Deepublish", "Tim Produksi PNB Press")
+            .replace("Deepublish", "Tim Produksi PNB Press")
+            .replace("Mitra", "Tim Produksi PNB Press")
+        )
+    return actor_name, keterangan_text
+
+
 def _serialize_naskah(n: Naskah, viewer_role: str) -> dict:
-    """Serialisasi naskah; sembunyikan identitas Mitra jika dilihat oleh Penulis (White-Label FR-08)."""
+    """Serialisasi naskah beserta riwayat status dengan aturan white-label."""
     riwayat = []
     for log in n.riwayat_status_naskah:
-        actor_name = log.aktor.nama if log.aktor else "Sistem"
-        actor_role = log.aktor.role if log.aktor else ""
-        keterangan_text = log.keterangan or ""
-        if viewer_role == "penulis":
-            if actor_role == "mitra" or "mitra" in actor_name.lower() or "deepublish" in actor_name.lower():
-                actor_name = "Tim Produksi PNB Press"
-            keterangan_text = (
-                keterangan_text.replace("Mitra Deepublish", "Tim Produksi PNB Press")
-                .replace("Deepublish", "Tim Produksi PNB Press")
-                .replace("Mitra", "Tim Produksi PNB Press")
-            )
-
+        raw_name = log.aktor.nama if log.aktor else "Sistem"
+        raw_role = log.aktor.role if log.aktor else ""
+        actor_name, keterangan_text = _mask_white_label(
+            raw_name, raw_role, log.keterangan or "", viewer_role
+        )
         riwayat.append({
             "id": log.id,
             "status_sebelumnya": log.status_sebelumnya,
@@ -91,6 +100,24 @@ def _serialize_naskah(n: Naskah, viewer_role: str) -> dict:
     }
 
 
+@router.get("/alur-status")
+def get_daftar_8_status():
+    """Daftar 8 tahapan alur penerbitan PNB Press sesuai state_machine.py."""
+    return {
+        "total_tahap": 8,
+        "tahapan": [
+            {"tahap": 1, "status": StatusNaskah.MENUNGGU_PENGECEKAN_AWAL},
+            {"tahap": 2, "status": StatusNaskah.MENUNGGU_MOU_PENULIS},
+            {"tahap": 3, "status": StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW},
+            {"tahap": 4, "status": StatusNaskah.MENUNGGU_FEEDBACK_PENULIS},
+            {"tahap": 5, "status": StatusNaskah.REVISI_DRAFT},
+            {"tahap": 6, "status": StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI},
+            {"tahap": 7, "status": StatusNaskah.PROSES_PENGAJUAN_ISBN},
+            {"tahap": 8, "status": StatusNaskah.SELESAI_SIAP_TERBIT},
+        ],
+    }
+
+
 @router.get("")
 def list_naskah(
     status_filter: Optional[str] = None,
@@ -120,6 +147,125 @@ def get_naskah_detail(
     if current_user.role == "penulis" and naskah.id_penulis != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Anda tidak memiliki akses ke naskah ini.")
     return _serialize_naskah(naskah, current_user.role)
+
+
+@router.patch(
+    "/{naskah_id}/status",
+    response_model=UpdateStatusNaskahResponse,
+    status_code=status.HTTP_200_OK,
+)
+def update_status_naskah(
+    naskah_id: str,
+    payload: UpdateStatusNaskahRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mengubah status naskah sesuai aturan transisi 8 tahap dan otomatis mencatat ke riwayat_status_naskah."""
+    naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
+    if not naskah:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Naskah dengan ID '{naskah_id}' tidak ditemukan.",
+        )
+
+    if current_user.role == "penulis" and naskah.id_penulis != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Anda hanya dapat mengubah status naskah milik Anda sendiri.",
+        )
+
+    status_lama = naskah.status
+    audit = transition_naskah_status(
+        db=db,
+        naskah=naskah,
+        new_status=payload.status_baru,
+        actor_user_id=current_user.id,
+        keterangan=payload.keterangan,
+        actor_role=current_user.role,
+    )
+
+    db.commit()
+    db.refresh(audit)
+
+    actor_name, keterangan_text = _mask_white_label(
+        current_user.nama or "Sistem",
+        current_user.role,
+        audit.keterangan or "",
+        current_user.role,
+    )
+
+    return {
+        "message": f"Status naskah diperbarui menjadi '{payload.status_baru}'.",
+        "id_naskah": str(naskah.id),
+        "status_sebelumnya": status_lama,
+        "status_baru": payload.status_baru,
+        "riwayat": {
+            "id": str(audit.id),
+            "id_naskah": str(audit.id_naskah),
+            "status_sebelumnya": audit.status_sebelumnya,
+            "status_baru": audit.status_baru,
+            "diubah_oleh": actor_name,
+            "keterangan": keterangan_text,
+            "waktu_perubahan": audit.waktu_perubahan,
+        },
+    }
+
+
+@router.get(
+    "/{naskah_id}/riwayat",
+    response_model=RiwayatListResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_riwayat_status_naskah(
+    naskah_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mengambil timeline audit log perubahan status naskah secara kronologis."""
+    naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
+    if not naskah:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Naskah dengan ID '{naskah_id}' tidak ditemukan.",
+        )
+
+    if current_user.role == "penulis" and naskah.id_penulis != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Anda tidak memiliki akses ke riwayat naskah ini.",
+        )
+
+    daftar_log = (
+        db.query(RiwayatStatusNaskah)
+        .filter(RiwayatStatusNaskah.id_naskah == naskah_id)
+        .order_by(RiwayatStatusNaskah.waktu_perubahan.asc())
+        .all()
+    )
+
+    riwayat_items = []
+    for item in daftar_log:
+        raw_name = item.aktor.nama if getattr(item, "aktor", None) else (str(item.diubah_oleh) if item.diubah_oleh else "Sistem")
+        raw_role = item.aktor.role if getattr(item, "aktor", None) else ""
+        actor_name, keterangan_text = _mask_white_label(
+            raw_name, raw_role, item.keterangan or "", current_user.role
+        )
+        riwayat_items.append({
+            "id": str(item.id),
+            "id_naskah": str(item.id_naskah),
+            "status_sebelumnya": item.status_sebelumnya,
+            "status_baru": item.status_baru,
+            "diubah_oleh": actor_name,
+            "keterangan": keterangan_text,
+            "waktu_perubahan": item.waktu_perubahan,
+        })
+
+    return {
+        "id_naskah": str(naskah.id),
+        "judul_naskah": naskah.judul,
+        "status_saat_ini": naskah.status,
+        "total_riwayat": len(riwayat_items),
+        "riwayat": riwayat_items,
+    }
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -219,6 +365,7 @@ async def approve_and_upload_mou(
         StatusNaskah.MENUNGGU_MOU_PENULIS,
         current_user.id,
         f"Admin PNB menyetujui skrining awal dan mengunggah template MoU ({saved_mou}).",
+        actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
@@ -247,6 +394,7 @@ async def upload_signed_mou(
         StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW,
         current_user.id,
         f"Penulis mengunggah MoU bertanda tangan ({saved_ttd}). Masuk antrean produksi.",
+        actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
@@ -293,6 +441,7 @@ async def upload_draft_production(
         StatusNaskah.MENUNGGU_FEEDBACK_PENULIS,
         current_user.id,
         "Draft layout dan desain sampul telah diunggah untuk ditinjau Penulis.",
+        actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
@@ -338,6 +487,7 @@ def request_revision(
         StatusNaskah.REVISI_DRAFT,
         current_user.id,
         f"Penulis mengajukan Revisi #{next_rev}: {payload.catatan_revisi.strip()}",
+        actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
@@ -363,6 +513,7 @@ def acc_draft(
         StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI,
         current_user.id,
         "Penulis menyetujui (ACC) finalisasi draft layout & cover.",
+        actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
@@ -413,6 +564,7 @@ def validate_payment_and_publish(
             if payload.is_published
             else "Pembayaran administrasi valid. Masuk tahap pengajuan ISBN."
         ),
+        actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
@@ -466,7 +618,33 @@ def input_final_isbn(
         StatusNaskah.SELESAI_SIAP_TERBIT,
         current_user.id,
         f"Nomor ISBN resmi Perpusnas RI ({naskah.isbn}) telah direkam. Buku siap terbit.",
+        actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
     return _serialize_naskah(naskah, current_user.role)
+
+
+@router.delete("/{naskah_id}")
+def delete_naskah(
+    naskah_id: str,
+    current_user: User = Depends(require_roles("admin_pnb")),
+    db: Session = Depends(get_db),
+):
+    naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
+    if not naskah:
+        raise HTTPException(status_code=404, detail="Naskah tidak ditemukan.")
+
+    if getattr(naskah, "is_published", False):
+        raise HTTPException(
+            status_code=400,
+            detail="Naskah yang sudah terbit tidak dapat dihapus."
+        )
+
+    db.delete(naskah)
+    db.commit()
+    return {
+        "status": "success",
+        "message": "Naskah berhasil dihapus.",
+        "deleted_id": naskah_id
+    }

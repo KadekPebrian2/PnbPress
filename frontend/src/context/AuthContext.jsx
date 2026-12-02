@@ -159,6 +159,48 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const loginWithGoogle = async (credential) => {
+    const apiUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
+
+    const response = await fetch(`${apiUrl}/auth/google`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ credential }),
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || 'Login dengan Google gagal.');
+    }
+
+    const namaPenulis = data.user.nama || data.user.email.split('@')[0];
+    const inisial =
+      namaPenulis
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join('') || 'PN';
+
+    const googleProfile = {
+      ...USER_PROFILES[ROLES.PENULIS],
+      id: data.user.id,
+      name: namaPenulis,
+      email: data.user.email,
+      dept: 'Penulis Mandiri',
+      avatar: inisial,
+    };
+
+    localStorage.setItem('access_token', data.access_token);
+    localStorage.setItem('pnb_user', JSON.stringify(googleProfile));
+    login(ROLES.PENULIS, googleProfile);
+
+    return googleProfile;
+  };
+
   const loginWithCredentials = (identifier, password) => {
     const id = identifier.trim().toLowerCase();
     const matchedDummy = DUMMY_ACCOUNTS.find(
@@ -220,6 +262,8 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('pnb_user');
     setCurrentUser(null);
     setViewPublicLanding(false);
     showToast('Anda keluar dari sesi');
@@ -230,6 +274,7 @@ export function AuthProvider({ children }) {
       value={{
         currentUser,
         login,
+        loginWithGoogle,
         loginWithCredentials,
         registerAccount,
         logout,

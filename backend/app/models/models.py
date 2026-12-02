@@ -11,6 +11,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    Uuid,
 )
 from sqlalchemy.orm import relationship
 from ..core.database import Base
@@ -29,7 +30,7 @@ class User(Base):
 
     __tablename__ = "users"
 
-    id = Column(String(36), primary_key=True, default=_uuid_str)
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=_uuid_str)
     nama = Column(String(150), nullable=False)
     email = Column(String(150), unique=True, nullable=False, index=True)
     password_hash = Column(Text, nullable=False)
@@ -56,9 +57,9 @@ class Naskah(Base):
 
     __tablename__ = "naskah"
 
-    id = Column(String(36), primary_key=True, default=_uuid_str)
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=_uuid_str)
     kode_referensi = Column(String(30), unique=True, nullable=False, index=True)
-    id_penulis = Column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    id_penulis = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     id_jurusan = Column(Integer, ForeignKey("jurusan.id", ondelete="RESTRICT"), nullable=False, index=True)
 
     kategori_penulis = Column(String(20), nullable=False)  # dosen | mahasiswa | tendik | umum
@@ -125,8 +126,8 @@ class AnggotaPenulis(Base):
 
     __tablename__ = "anggota_penulis"
 
-    id = Column(String(36), primary_key=True, default=_uuid_str)
-    id_naskah = Column(String(36), ForeignKey("naskah.id", ondelete="CASCADE"), nullable=False, index=True)
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=_uuid_str)
+    id_naskah = Column(Uuid(as_uuid=False), ForeignKey("naskah.id", ondelete="CASCADE"), nullable=False, index=True)
     nama_anggota = Column(String(150), nullable=False)
     id_jurusan = Column(Integer, ForeignKey("jurusan.id", ondelete="RESTRICT"), nullable=False)
     kategori_anggota = Column(String(20), nullable=False)  # dosen | mahasiswa | tendik | umum
@@ -142,9 +143,9 @@ class RevisiNaskah(Base):
 
     __tablename__ = "revisi_naskah"
 
-    id = Column(String(36), primary_key=True, default=_uuid_str)
-    id_naskah = Column(String(36), ForeignKey("naskah.id", ondelete="CASCADE"), nullable=False)
-    id_pengirim = Column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=_uuid_str)
+    id_naskah = Column(Uuid(as_uuid=False), ForeignKey("naskah.id", ondelete="CASCADE"), nullable=False)
+    id_pengirim = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     catatan_revisi = Column(Text, nullable=False)
     revisi_ke = Column(Integer, nullable=False, default=1)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
@@ -157,11 +158,11 @@ class RiwayatStatusNaskah(Base):
 
     __tablename__ = "riwayat_status_naskah"
 
-    id = Column(String(36), primary_key=True, default=_uuid_str)
-    id_naskah = Column(String(36), ForeignKey("naskah.id", ondelete="CASCADE"), nullable=False, index=True)
+    id = Column(Uuid(as_uuid=False), primary_key=True, default=_uuid_str)
+    id_naskah = Column(Uuid(as_uuid=False), ForeignKey("naskah.id", ondelete="CASCADE"), nullable=False, index=True)
     status_sebelumnya = Column(String(50), nullable=True)
     status_baru = Column(String(50), nullable=False)
-    diubah_oleh = Column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    diubah_oleh = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     keterangan = Column(Text, nullable=True)
     waktu_perubahan = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 

@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 from typing import List
 
+GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
+
 try:
     from dotenv import load_dotenv
 except ImportError:
