@@ -266,26 +266,18 @@ export function AuthProvider({ children }) {
     return googleProfile;
   };
 
-  const registerAccount = async (name, email, password, dept = 'Penulis Mandiri / Umum') => {
-    const data = await api.registerPenulis({
+  // PERBAIKAN: Daftar akun baru tanpa langsung masuk ke halaman beranda
+  const registerAccount = async (name, email, password) => {
+    await api.registerPenulis({
       nama: name.trim(),
       email: email.trim(),
       password,
       confirm_password: password,
     });
-    const nama = data.user.nama || name.trim();
-    const profile = {
-      ...USER_PROFILES[ROLES.PENULIS],
-      id: data.user.id,
-      name: nama,
-      email: data.user.email,
-      dept,
-      avatar: buildInitials(nama),
-    };
-    setAuthToken(data.access_token);
-    localStorage.removeItem('pnb_press_manuscripts_v2');
-    localStorage.setItem('pnb_user', JSON.stringify(profile));
-    applySession(profile);
+    setAuthToken(null);
+    localStorage.removeItem('pnb_user');
+    setCurrentUser(null);
+    showToast('Pendaftaran berhasil! Silakan masuk menggunakan akun Anda.');
   };
 
   // Tampilkan pop-up konfirmasi saat tombol Keluar ditekan

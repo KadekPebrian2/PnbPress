@@ -1,18 +1,18 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useManuscripts } from '../../context/ManuscriptContext';
+import { api } from '../../services/api';
 import '../../styles/exec-portal.css';
 import ProfileMenu from '../ProfileMenu';
 import PnbEmblem from '../PnbEmblem';
 import {
   STATUS_NASKAH,
   STATUS_STEPS,
-  JURUSAN_LIST,
-  KATEGORI_BUKU
+  JURUSAN_LIST
 } from '../../data/masterData';
 
 export default function AdminPortal() {
-  const { currentUser, logout, showToast, setViewPublicLanding } = useAuth();
+  const { logout, showToast, setViewPublicLanding } = useAuth();
   const {
     manuscripts,
     approveAndUploadMou,
@@ -27,14 +27,22 @@ export default function AdminPortal() {
   const [statusFilter, setStatusFilter] = useState('Semua');
   const [jurusanFilter, setJurusanFilter] = useState('Semua');
 
-  // Modal State
+  // Modal & Action State
   const [selectedManuscript, setSelectedManuscript] = useState(null);
   const [mouModalOpen, setMouModalOpen] = useState(false);
-  const [mouFileName, setMouFileName] = useState('MOU_Resmi_PNB_Press_2025.pdf');
+  const [mouFile, setMouFile] = useState(null);
+  const [uploadingMou, setUploadingMou] = useState(false);
+
   const [initialRevisionModalOpen, setInitialRevisionModalOpen] = useState(false);
   const [initialRevisionNote, setInitialRevisionNote] = useState('');
+  const [sendingRevision, setSendingRevision] = useState(false);
+  const [justRevisedId, setJustRevisedId] = useState(null);
+
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [publishPraIsbn, setPublishPraIsbn] = useState(true);
+  const [paymentNote, setPaymentNote] = useState('');
+  const [validatingPayment, setValidatingPayment] = useState(false);
+
   const [catalogEditModalOpen, setCatalogEditModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -46,6 +54,14 @@ export default function AdminPortal() {
   const [editPublished, setEditPublished] = useState(true);
 
   const mainRef = useRef(null);
+
+  // Sinkronkan panel detail kanan secara otomatis saat daftar naskah diperbarui
+  useEffect(() => {
+    if (selectedManuscript) {
+      const fresh = manuscripts.find((item) => item.id === selectedManuscript.id);
+      if (fresh) setSelectedManuscript(fresh);
+    }
+  }, [manuscripts]);
 
   const navItems = [
     { id: 'adash', label: 'Dashboard & Antrean' },
@@ -63,34 +79,191 @@ export default function AdminPortal() {
   // Counts
   const countAwal = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL).length;
   const countMoU = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS).length;
-  const countPayment = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && m.file_bukti_bayar).length;
+  const countPayment = manuscripts.filter(
+    (m) => m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && m.file_bukti_bayar
+  ).length;
   const countPraIsbn = manuscripts.filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN).length;
 
   const getJurusanNama = (id) => JURUSAN_LIST.find((j) => j.id === Number(id))?.nama || 'Umum';
 
   const getStatusBadge = (status) => {
     switch (status) {
-      case STATUS_NASKAH.SELESAI_SIAP_TERBIT: return 'badge-success';
-      case STATUS_NASKAH.PROSES_PENGAJUAN_ISBN: return 'badge-info';
-      case STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS: return 'badge-warning';
-      case STATUS_NASKAH.REVISI_DRAFT: return 'badge-danger';
-      case STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI: return 'badge-purple';
-      default: return 'badge-neutral';
+      case STATUS_NASKAH.SELESAI_SIAP_TERBIT:
+        return 'badge-success';
+      case STATUS_NASKAH.PROSES_PENGAJUAN_ISBN:
+        return 'badge-info';
+      case STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS:
+        return 'badge-warning';
+      case STATUS_NASKAH.REVISI_DRAFT:
+        return 'badge-danger';
+      case STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI:
+        return 'badge-purple';
+      default:
+        return 'badge-neutral';
+    }
+  };
+
+  const handleOpenPrivateDoc = async (folder, filename, naskahId, fallbackLabel) => {
+    if (!filename) {
+      showToast(`Berkas ${fallbackLabel} belum tersedia.`);
+      return;
+    }
+    try {
+      const cleanName = filename.split('/').pop();
+      const res = await api.getSignedUrl(folder, cleanName, naskahId);
+      const targetUrl = res?.signed_url || res?.url;
+      if (targetUrl) {
+        const fullUrl = targetUrl.startsWith('http')
+          ? targetUrl
+          : `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '')}${targetUrl}`;
+        window.open(fullUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    } catch {
+      // Fallback info nama berkas
+    }
+    showToast(`Membuka berkas: ${filename}`);
+  };
+
+  // Handler Kirim Permintaan Revisi Berkas Awal ke Penulis (dengan animasi & sinkronisasi)
+  const handleSubmitInitialRevision = async (e) => {
+    e.preventDefault();
+    if (!selectedManuscript || !initialRevisionNote.trim()) {
+      showToast('Mohon tuliskan catatan perbaikan terlebih dahulu.');
+      return;
+    }
+
+    setSendingRevision(true);
+    try {
+      const targetId = selectedManuscript.id;
+      const noteText = initialRevisionNote.trim();
+
+      await requestInitialRevision(targetId, noteText);
+
+      setSelectedManuscript((prev) =>
+        prev && prev.id === targetId ? { ...prev, catatan_penolakan: noteText } : prev
+      );
+      setJustRevisedId(targetId);
+      setTimeout(() => setJustRevisedId(null), 3200);
+
+      setInitialRevisionModalOpen(false);
+      setInitialRevisionNote('');
+      showToast('Catatan perbaikan berhasil dikirim ke Penulis!');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim catatan perbaikan ke Penulis.');
+    } finally {
+      setSendingRevision(false);
+    }
+  };
+
+  // Handler Setujui Kelayakan & Unggah MoU Resmi
+  const handleConfirmApproveMou = async (e) => {
+    e.preventDefault();
+    if (!selectedManuscript || !mouFile) {
+      showToast('Silakan pilih berkas PDF template MoU terlebih dahulu.');
+      return;
+    }
+    setUploadingMou(true);
+    try {
+      await approveAndUploadMou(selectedManuscript.id, mouFile);
+      setMouModalOpen(false);
+      setMouFile(null);
+    } catch (err) {
+      showToast(err.message || 'Gagal mengunggah dokumen MoU.');
+    } finally {
+      setUploadingMou(false);
+    }
+  };
+
+  // Handler Validasi Pembayaran
+  const handleConfirmValidatePayment = async (e) => {
+    e.preventDefault();
+    if (!selectedManuscript) return;
+    setValidatingPayment(true);
+    try {
+      await validatePaymentAndPublish(selectedManuscript.id, {
+        isPublished: publishPraIsbn,
+        catatan: paymentNote.trim() || null
+      });
+      setPaymentModalOpen(false);
+      setPaymentNote('');
+    } catch (err) {
+      showToast(err.message || 'Gagal memvalidasi pembayaran.');
+    } finally {
+      setValidatingPayment(false);
+    }
+  };
+
+  // Handler Simpan Edit Katalog Pra-ISBN
+  const handleSaveCatalogEdit = async (e) => {
+    e.preventDefault();
+    if (!selectedManuscript) return;
+    try {
+      await updateCatalogDetails(selectedManuscript.id, {
+        coverFinal: editCover.trim() || undefined,
+        sinopsis: editSinopsis,
+        harga: Number(editHarga) || 85000,
+        isPublished: editPublished
+      });
+      setCatalogEditModalOpen(false);
+    } catch (err) {
+      showToast(err.message || 'Gagal memperbarui katalog.');
     }
   };
 
   const filteredManuscripts = manuscripts.filter((m) => {
     const matchStatus = statusFilter === 'Semua' || m.status === statusFilter;
     const matchJurusan = jurusanFilter === 'Semua' || String(m.id_jurusan) === String(jurusanFilter);
-    const matchSearch = !searchQuery ||
-      m.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.kode_referensi.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.nama_penulis_utama.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchSearch =
+      !searchQuery ||
+      (m.judul || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (m.kode_referensi || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (m.nama_penulis_utama || '').toLowerCase().includes(searchQuery.toLowerCase());
     return matchStatus && matchJurusan && matchSearch;
   });
 
   return (
     <div className="exec-shell">
+      <style>{`
+        @keyframes adminSpin {
+          to { transform: rotate(360deg); }
+        }
+        @keyframes revisionPulseFlash {
+          0% {
+            background-color: #fef3c7;
+            transform: translateY(-3px) scale(1.015);
+            box-shadow: 0 10px 25px -5px rgba(245, 158, 11, 0.35);
+          }
+          55% {
+            background-color: #fffbeb;
+            transform: translateY(0) scale(1);
+          }
+          100% {
+            background-color: #fef2f2;
+            box-shadow: 0 2px 8px rgba(220, 38, 38, 0.08);
+          }
+        }
+        @keyframes rowHighlightAnim {
+          0% { background-color: #fef3c7; }
+          100% { background-color: #f0f4ff; }
+        }
+        .adm-spinner {
+          width: 14px;
+          height: 14px;
+          border: 2px solid rgba(255, 255, 255, 0.35);
+          border-top-color: #ffffff;
+          border-radius: 50%;
+          display: inline-block;
+          animation: adminSpin 0.7s linear infinite;
+        }
+        .revision-card-anim {
+          animation: revisionPulseFlash 1.5s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+        }
+        .row-flash-anim {
+          animation: rowHighlightAnim 1.8s ease-out;
+        }
+      `}</style>
+
       {/* SIDEBAR */}
       <aside>
         <div className="br">
@@ -157,7 +330,7 @@ export default function AdminPortal() {
             {navItems.find((n) => n.id === activeTab)?.label}
           </b>
           <span style={{ fontSize: '12px', color: '#6b7280', marginLeft: '12px' }}>
-            Pengelolaan Alur Penerbitan &amp; Skrining Cerdas PNB Press
+            Pengelolaan Alur Penerbitan & Skrining Cerdas PNB Press
           </span>
         </div>
 
@@ -190,7 +363,6 @@ export default function AdminPortal() {
         {/* TAB 1: DASHBOARD */}
         {activeTab === 'adash' && (
           <div>
-            {/* KPI STATS */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '24px' }}>
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', display: 'flex', gap: '12px', alignItems: 'center' }}>
                 <div style={{ width: '44px', height: '44px', borderRadius: '10px', background: '#eff6ff', color: '#1e3a8a', display: 'grid', placeItems: 'center' }}>
@@ -237,18 +409,17 @@ export default function AdminPortal() {
               </div>
             </div>
 
-            {/* QUICK ACTIONS BANNER */}
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px 24px', marginBottom: '24px' }}>
               <h3 style={{ fontSize: '15px', color: '#0f172a', marginBottom: '4px' }}>Alur Kerja Utama Admin PNB Press:</h3>
               <p style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '14px' }}>
-                Berdasarkan PRD, tugas utama Admin PNB adalah menyaring naskah dengan bantuan hasil skor AI (NLP &amp; Fuzzy Sugeno), mengunggah MoU resmi, memvalidasi bukti bayar, dan menayangkan buku ke katalog pra-ISBN.
+                Berdasarkan PRD, tugas utama Admin PNB adalah menyaring naskah dengan bantuan hasil skor AI (NLP & Fuzzy Sugeno), mengunggah MoU resmi, memvalidasi bukti bayar, dan menayangkan buku ke katalog pra-ISBN.
               </p>
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button
                   onClick={() => switchTab('verif_ai')}
                   style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}
                 >
-                  Buka Verifikasi Naskah &amp; Hasil AI ({countAwal})
+                  Buka Verifikasi Naskah & Hasil AI ({countAwal})
                 </button>
                 <button
                   onClick={() => switchTab('bayar')}
@@ -259,10 +430,9 @@ export default function AdminPortal() {
               </div>
             </div>
 
-            {/* RECENT TABLE */}
             <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                <b style={{ fontSize: '14.5px', color: '#0f172a' }}>Naskah Masuk &amp; Antrean Penerbitan Terkini</b>
+                <b style={{ fontSize: '14.5px', color: '#0f172a' }}>Naskah Masuk & Antrean Penerbitan Terkini</b>
                 <button onClick={() => switchTab('all_manu')} style={{ background: 'none', border: 0, color: '#1e3a8a', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}>
                   Lihat Semua Naskah →
                 </button>
@@ -273,7 +443,7 @@ export default function AdminPortal() {
                   <thead>
                     <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                       <th style={{ padding: '10px 12px' }}>Kode Ref</th>
-                      <th style={{ padding: '10px 12px' }}>Judul &amp; Penulis</th>
+                      <th style={{ padding: '10px 12px' }}>Judul & Penulis</th>
                       <th style={{ padding: '10px 12px' }}>Jurusan</th>
                       <th style={{ padding: '10px 12px' }}>Skor AI</th>
                       <th style={{ padding: '10px 12px' }}>Status Saat Ini</th>
@@ -291,13 +461,18 @@ export default function AdminPortal() {
                         <td style={{ padding: '10px 12px' }}>{getJurusanNama(m.id_jurusan)}</td>
                         <td style={{ padding: '10px 12px' }}>
                           <span style={{ background: '#eef2ff', color: '#3730a3', padding: '3px 8px', borderRadius: '6px', fontWeight: '700', fontSize: '11px' }}>
-                            {m.ai_skor_fuzzy || 90}/100
+                            {m.ai_skor_fuzzy ?? '-'}/100
                           </span>
                         </td>
                         <td style={{ padding: '10px 12px' }}>
                           <span className={`status-pill ${getStatusBadge(m.status)}`}>
                             {m.status}
                           </span>
+                          {m.catatan_penolakan && (
+                            <div style={{ marginTop: '4px', fontSize: '11px', color: '#b45309', fontWeight: 600 }}>
+                              ⚠ Revisi Awal Terkirim
+                            </div>
+                          )}
                         </td>
                         <td style={{ padding: '10px 12px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                           <button
@@ -313,12 +488,12 @@ export default function AdminPortal() {
                             <button
                               onClick={() => {
                                 setSelectedManuscript(m);
-                                setMouFileName(`MOU_Resmi_${m.kode_referensi}.pdf`);
+                                setMouFile(null);
                                 setMouModalOpen(true);
                               }}
                               style={{ background: '#16a34a', color: '#fff', border: 0, padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' }}
                             >
-                              Setujui &amp; Unggah MoU
+                              Setujui & Unggah MoU
                             </button>
                           )}
                         </td>
@@ -335,13 +510,13 @@ export default function AdminPortal() {
         {activeTab === 'verif_ai' && (
           <div>
             <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Verifikasi Kelayakan Naskah &amp; Hasil Skrining AI</h2>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Verifikasi Kelayakan Naskah & Hasil Skrining AI</h2>
               <p style={{ fontSize: '12.5px', color: '#64748b' }}>
                 Tinjau metadata naskah, jumlah halaman, kelengkapan 6 struktur buku, kemiripan teks, dan rekomendasi Logika Fuzzy Sugeno Orde Nol sebelum menyetujui dan mengunggah template MoU.
               </p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: selectedManuscript ? '1fr 400px' : '1fr', gap: '20px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: selectedManuscript ? '1fr 410px' : '1fr', gap: '20px' }}>
               {/* LIST TABLE */}
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
                 <b style={{ fontSize: '14px', color: '#0f172a', display: 'block', marginBottom: '12px' }}>
@@ -353,7 +528,7 @@ export default function AdminPortal() {
                     <thead>
                       <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                         <th style={{ padding: '8px 10px' }}>Kode Ref</th>
-                        <th style={{ padding: '8px 10px' }}>Judul &amp; Penulis</th>
+                        <th style={{ padding: '8px 10px' }}>Judul & Penulis</th>
                         <th style={{ padding: '8px 10px' }}>Halaman</th>
                         <th style={{ padding: '8px 10px' }}>Struktur</th>
                         <th style={{ padding: '8px 10px' }}>Kemiripan</th>
@@ -366,10 +541,12 @@ export default function AdminPortal() {
                       {manuscripts.map((m) => (
                         <tr
                           key={m.id}
+                          className={justRevisedId === m.id ? 'row-flash-anim' : ''}
                           style={{
                             borderBottom: '1px solid #f1f5f9',
                             background: selectedManuscript?.id === m.id ? '#f0f4ff' : 'transparent',
-                            cursor: 'pointer'
+                            cursor: 'pointer',
+                            transition: 'background-color 0.25s ease'
                           }}
                           onClick={() => setSelectedManuscript(m)}
                         >
@@ -378,26 +555,45 @@ export default function AdminPortal() {
                             <b style={{ display: 'block', color: '#0f172a' }}>{m.judul}</b>
                             <small style={{ color: '#64748b' }}>{m.nama_penulis_utama}</small>
                           </td>
-                          <td style={{ padding: '10px' }}>{m.ai_jumlah_halaman || 148} hal</td>
+                          <td style={{ padding: '10px' }}>{m.ai_jumlah_halaman ?? '-'} hal</td>
                           <td style={{ padding: '10px' }}>
-                            <span style={{ color: m.ai_skor_struktur >= 80 ? '#16a34a' : '#d97706', fontWeight: '600' }}>
-                              {m.ai_skor_struktur || 100}%
+                            <span style={{ color: (m.ai_skor_struktur || 0) >= 80 ? '#16a34a' : '#d97706', fontWeight: '600' }}>
+                              {m.ai_skor_struktur ?? '-'}%
                             </span>
                           </td>
                           <td style={{ padding: '10px' }}>
-                            <span style={{ color: m.ai_skor_kemiripan <= 20 ? '#16a34a' : '#dc2626', fontWeight: '600' }}>
-                              {m.ai_skor_kemiripan || 12.5}%
+                            <span style={{ color: (m.ai_skor_kemiripan || 0) <= 20 ? '#16a34a' : '#dc2626', fontWeight: '600' }}>
+                              {m.ai_skor_kemiripan ?? '-'}%
                             </span>
                           </td>
                           <td style={{ padding: '10px' }}>
                             <span style={{ background: '#dbeafe', color: '#1e3a8a', padding: '2px 7px', borderRadius: '4px', fontWeight: '700' }}>
-                              {m.ai_skor_fuzzy || 90}/100
+                              {m.ai_skor_fuzzy ?? '-'}/100
                             </span>
                           </td>
                           <td style={{ padding: '10px' }}>
                             <span className={`status-pill ${getStatusBadge(m.status)}`}>
                               {m.status}
                             </span>
+                            {m.catatan_penolakan && (
+                              <div
+                                style={{
+                                  marginTop: '5px',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 700,
+                                  color: '#b45309',
+                                  background: '#fef3c7',
+                                  border: '1px solid #fde68a',
+                                  padding: '2px 8px',
+                                  borderRadius: '999px'
+                                }}
+                              >
+                                <span>⚠ Revisi Awal Terkirim</span>
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: '10px' }}>
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -416,7 +612,7 @@ export default function AdminPortal() {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setSelectedManuscript(m);
-                                    setMouFileName(`MOU_Resmi_${m.kode_referensi}.pdf`);
+                                    setMouFile(null);
                                     setMouModalOpen(true);
                                   }}
                                 >
@@ -434,7 +630,7 @@ export default function AdminPortal() {
 
               {/* INSPECTION SIDE PANE (FR-04 & FR-05) */}
               {selectedManuscript && (
-                <div style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', height: 'fit-content' }}>
+                <div style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', height: 'fit-content', boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
                     <div>
                       <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>
@@ -465,7 +661,7 @@ export default function AdminPortal() {
                       <b>File:</b> <span>{selectedManuscript.file_naskah_mentah || 'Naskah.docx'}</span>
                       <button
                         type="button"
-                        onClick={() => showToast(`Mengunduh berkas naskah ${selectedManuscript.file_naskah_mentah || 'Naskah.docx'}...`)}
+                        onClick={() => handleOpenPrivateDoc('naskah', selectedManuscript.file_naskah_mentah, selectedManuscript.id, 'Naskah Mentah')}
                         style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', cursor: 'pointer', color: '#1e3a8a', fontWeight: '600' }}
                       >
                         Unduh Naskah
@@ -475,98 +671,135 @@ export default function AdminPortal() {
                         onClick={() => setDetailModalOpen(true)}
                         style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', cursor: 'pointer', color: '#1e3a8a', fontWeight: '600' }}
                       >
-                        Detail &amp; Berkas Lengkap
+                        Detail & Berkas Lengkap
                       </button>
                     </div>
                   </div>
 
                   {/* AI SCORE BREAKDOWN CARD */}
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px', marginBottom: '16px' }}>
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px', marginBottom: '14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                       <b style={{ fontSize: '13px', color: '#1e3a8a' }}>Evaluasi Modul AI Cek Naskah</b>
                       <span style={{ background: '#10b981', color: '#fff', fontSize: '11px', padding: '2px 8px', borderRadius: '6px', fontWeight: '700' }}>
-                        Skor: {selectedManuscript.ai_skor_fuzzy || 90} / 100
+                        Skor: {selectedManuscript.ai_skor_fuzzy ?? '-'} / 100
                       </span>
                     </div>
 
                     <div style={{ fontSize: '11.5px', color: '#334155', display: 'grid', gap: '6px' }}>
                       <div>
-                        <b>Jumlah Halaman:</b> {selectedManuscript.ai_jumlah_halaman || 148} Halaman (
-                        {(selectedManuscript.ai_jumlah_halaman || 148) >= 100
+                        <b>Jumlah Halaman:</b> {selectedManuscript.ai_jumlah_halaman ?? '-'} Halaman (
+                        {(selectedManuscript.ai_jumlah_halaman || 0) >= 100
                           ? 'Ideal'
-                          : (selectedManuscript.ai_jumlah_halaman || 148) >= 60
+                          : (selectedManuscript.ai_jumlah_halaman || 0) >= 60
                             ? 'Cukup'
                             : 'Kurang'}
                         )
                       </div>
                       <div>
-                        <b>Kelengkapan 6 Struktur Buku:</b> {selectedManuscript.ai_skor_struktur ?? 100}%
+                        <b>Kelengkapan 6 Struktur Buku:</b> {selectedManuscript.ai_skor_struktur ?? 0}%
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
                           {['Halaman Judul', 'Kata Pengantar', 'Daftar Isi', 'Bab / Isi Utama', 'Daftar Pustaka', 'Profil Penulis'].map((part, idx) => {
                             const noteLower = (selectedManuscript.ai_catatan || '').toLowerCase();
-                            const token = part === 'Bab / Isi Utama' ? 'bab' : part.toLowerCase();
-                            const isExplicitMissing = noteLower.includes('belum terdeteksi') && noteLower.includes(token);
-                            const approxIncluded = (selectedManuscript.ai_skor_struktur ?? 100) >= Math.round(((idx + 1) / 6) * 100) - 5;
-                            const present = !isExplicitMissing && (noteLower.includes('belum terdeteksi') ? true : approxIncluded);
+                            const isMissing = noteLower.includes(part.toLowerCase());
+                            const isComplete = (selectedManuscript.ai_skor_struktur || 0) >= 100 || !isMissing;
                             return (
                               <span
-                                key={part}
+                                key={idx}
                                 style={{
-                                  background: present ? '#dcfce7' : '#fee2e2',
-                                  color: present ? '#166534' : '#991b1b',
-                                  padding: '1px 5px',
-                                  borderRadius: '3px',
-                                  fontSize: '10px'
+                                  fontSize: '10px',
+                                  padding: '2px 6px',
+                                  borderRadius: '4px',
+                                  background: isComplete ? '#dcfce7' : '#fee2e2',
+                                  color: isComplete ? '#166534' : '#991b1b',
+                                  fontWeight: 600
                                 }}
                               >
-                                {present ? '✓' : '✗'} {part}
+                                {isComplete ? '✓' : '✕'} {part}
                               </span>
                             );
                           })}
                         </div>
                       </div>
-                      <div><b>Kemiripan Teks (TF-IDF):</b> {selectedManuscript.ai_skor_kemiripan ?? 12.5}% (Standar PNB: &lt; 25%)</div>
-                      <div style={{ background: '#eff6ff', padding: '6px 8px', borderRadius: '6px', marginTop: '4px' }}>
-                        <b>Catatan Inferensi Fuzzy:</b> {selectedManuscript.ai_catatan || 'Naskah orisinal dan struktur lengkap.'}
+                      <div>
+                        <b>Kemiripan Teks (TF-IDF):</b> {selectedManuscript.ai_skor_kemiripan ?? '-'}% (Standar PNB: {'< 25%'})
                       </div>
+                      {selectedManuscript.ai_catatan && (
+                        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px', marginTop: '4px', fontSize: '11px', color: '#475569', lineHeight: 1.45 }}>
+                          {selectedManuscript.ai_catatan}
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* ADMIN ACTION: APPROVE & UPLOAD MOU (FR-05) */}
+                  {/* KOTAK STATUS CATATAN REVISI TERKIRIM (DENGAN ANIMASI) */}
+                  {selectedManuscript.catatan_penolakan && (
+                    <div
+                      className={justRevisedId === selectedManuscript.id ? 'revision-card-anim' : ''}
+                      style={{
+                        marginBottom: '14px',
+                        padding: '12px 14px',
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        borderLeft: '4px solid #dc2626',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                        color: '#991b1b'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <b style={{ fontSize: '12px' }}>⚠ Catatan Revisi Terkirim ke Penulis</b>
+                        <span style={{ background: '#fee2e2', color: '#b91c1c', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
+                          Menunggu Unggah Ulang
+                        </span>
+                      </div>
+                      <div style={{ color: '#7f1d1d', lineHeight: 1.45 }}>{selectedManuscript.catatan_penolakan}</div>
+                    </div>
+                  )}
+
+                  {/* ACTION BUTTONS */}
                   {selectedManuscript.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ display: 'grid', gap: '8px' }}>
                       <button
-                        onClick={() => setMouModalOpen(true)}
-                        style={{ background: '#16a34a', color: '#fff', border: 0, padding: '9px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer' }}
+                        type="button"
+                        onClick={() => {
+                          setMouFile(null);
+                          setMouModalOpen(true);
+                        }}
+                        style={{
+                          background: '#16a34a',
+                          color: '#fff',
+                          border: 0,
+                          padding: '10px 14px',
+                          borderRadius: '8px',
+                          fontSize: '12.5px',
+                          fontWeight: '700',
+                          cursor: 'pointer'
+                        }}
                       >
-                        ✓ Setujui Kelayakan &amp; Unggah MoU Resmi
+                        ✓ Setujui Kelayakan & Unggah MoU Resmi
                       </button>
+
                       <button
+                        type="button"
                         onClick={() => {
                           setInitialRevisionNote(selectedManuscript.catatan_penolakan || '');
                           setInitialRevisionModalOpen(true);
                         }}
-                        style={{ background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', padding: '7px', borderRadius: '7px', fontSize: '12px', cursor: 'pointer' }}
-                      >
-                        Minta Revisi Berkas Awal
-                      </button>
-                    </div>
-                  )}
-
-                  {selectedManuscript.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS && (
-                    <div style={{ background: '#fef3c7', padding: '10px', borderRadius: '8px', fontSize: '11.5px', color: '#92400e', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <span>
-                        MoU resmi telah diunggah (<b>{selectedManuscript.file_mou_admin}</b>). Menunggu Penulis mengunggah dokumen bertanda tangan.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMouFileName(selectedManuscript.file_mou_admin || `MOU_Resmi_${selectedManuscript.kode_referensi}.pdf`);
-                          setMouModalOpen(true);
+                        style={{
+                          background: selectedManuscript.catatan_penolakan ? '#fffbeb' : '#ffffff',
+                          color: selectedManuscript.catatan_penolakan ? '#b45309' : '#334155',
+                          border: selectedManuscript.catatan_penolakan ? '1px solid #f59e0b' : '1px solid #cbd5e1',
+                          padding: '9px 14px',
+                          borderRadius: '8px',
+                          fontSize: '12.5px',
+                          fontWeight: '600',
+                          cursor: 'pointer',
+                          transition: 'all 0.2s ease'
                         }}
-                        style={{ background: '#fff', color: '#92400e', border: '1px solid #f59e0b', padding: '5px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer', alignSelf: 'flex-start' }}
                       >
-                        Perbarui / Unggah Ulang File MoU
+                        {selectedManuscript.catatan_penolakan
+                          ? '✎ Perbarui Catatan Revisi Berkas Awal'
+                          : 'Minta Revisi Berkas Awal'}
                       </button>
                     </div>
                   )}
@@ -580,58 +813,76 @@ export default function AdminPortal() {
         {activeTab === 'bayar' && (
           <div>
             <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Validasi Bukti Pembayaran Biaya Administrasi</h2>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Validasi Bukti Pembayaran Administrasi</h2>
               <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Periksa resi transfer pembayaran biaya penerbitan dari penulis. Validasi akan mengalihkan status naskah ke "Proses Pengajuan ISBN" dan memungkinkan penayangan pra-ISBN ke katalog publik.
+                Periksa bukti transfer PNBP dari Penulis sebelum memvalidasi dan meneruskan naskah ke tahap pengajuan ISBN & Katalog Pra-ISBN.
               </p>
             </div>
 
-            <div style={{ display: 'grid', gap: '16px' }}>
-              {manuscripts.map((m) => (
-                <div key={m.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-                  <div>
-                    <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px' }}>
-                      {m.kode_referensi}
-                    </span>
-                    <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '4px 0 2px' }}>{m.judul}</h3>
-                    <small style={{ color: '#64748b' }}>
-                      Penulis: <b>{m.nama_penulis_utama}</b> · Status: <span style={{ color: '#1e3a8a', fontWeight: '600' }}>{m.status}</span>
-                    </small>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    {m.file_bukti_bayar ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <button
-                          onClick={() => showToast(`Membuka berkas ${m.file_bukti_bayar}...`)}
-                          style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
-                        >
-                          Lihat Resi ({m.file_bukti_bayar})
-                        </button>
-                        {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && (
-                          <button
-                            onClick={() => {
-                              setSelectedManuscript(m);
-                              setPaymentModalOpen(true);
-                            }}
-                            style={{ background: '#16a34a', color: '#fff', border: 0, padding: '7px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
-                          >
-                            ✓ Validasi Pembayaran
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: '12px', color: '#94a3b8' }}>Belum ada bukti bayar</span>
-                    )}
-
-                    {(m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT) && (
-                      <span style={{ background: '#dcfce7', color: '#166534', fontSize: '11.5px', padding: '4px 10px', borderRadius: '6px', fontWeight: '600' }}>
-                        ✓ Pembayaran Tervalidasi ({m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT ? 'Siap Terbit' : 'Pengajuan ISBN'})
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                      <th style={{ padding: '10px 12px' }}>Kode Ref</th>
+                      <th style={{ padding: '10px 12px' }}>Judul & Penulis</th>
+                      <th style={{ padding: '10px 12px' }}>Bukti Transfer</th>
+                      <th style={{ padding: '10px 12px' }}>Status</th>
+                      <th style={{ padding: '10px 12px' }}>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {manuscripts
+                      .filter(
+                        (m) =>
+                          m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI ||
+                          m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN ||
+                          m.file_bukti_bayar
+                      )
+                      .map((m) => (
+                        <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '10px 12px', fontWeight: '700', color: '#1e3a8a' }}>{m.kode_referensi}</td>
+                          <td style={{ padding: '10px 12px' }}>
+                            <b style={{ display: 'block' }}>{m.judul}</b>
+                            <small style={{ color: '#64748b' }}>{m.nama_penulis_utama}</small>
+                          </td>
+                          <td style={{ padding: '10px 12px' }}>
+                            {m.file_bukti_bayar ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenPrivateDoc('bukti_bayar', m.file_bukti_bayar, m.id, 'Bukti Bayar')}
+                                style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}
+                              >
+                                Lihat Bukti ({m.file_bukti_bayar})
+                              </button>
+                            ) : (
+                              <span style={{ color: '#94a3b8', fontSize: '12px' }}>Belum diunggah</span>
+                            )}
+                          </td>
+                          <td style={{ padding: '10px 12px' }}>
+                            <span className={`status-pill ${getStatusBadge(m.status)}`}>{m.status}</span>
+                          </td>
+                          <td style={{ padding: '10px 12px' }}>
+                            {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && m.file_bukti_bayar && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedManuscript(m);
+                                  setPublishPraIsbn(true);
+                                  setPaymentNote('');
+                                  setPaymentModalOpen(true);
+                                }}
+                                style={{ background: '#16a34a', color: '#fff', border: 0, padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                              >
+                                Validasi Pembayaran
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
@@ -640,90 +891,93 @@ export default function AdminPortal() {
         {activeTab === 'katalog_adm' && (
           <div>
             <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Manajemen Katalog Buku &amp; Publikasi Pra-ISBN</h2>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Pengelolaan Katalog Digital & Pra-ISBN</h2>
               <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Sesuai FR-11: Saat status naskah dalam "Proses Pengajuan ISBN", Admin atau Mitra dapat melengkapi cover final, harga, dan sinopsis serta mengaktifkan status tayang katalog (is_published = true) agar dapat dilihat di web publik.
+                Atur harga buku, sinopsis pemasaran, dan status tayang buku pada Katalog Publik PNB Press.
               </p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '18px' }}>
-              {manuscripts.map((m) => (
-                <div key={m.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ height: '140px', background: '#f1f5f9', position: 'relative' }}>
-                    {m.file_cover_final ? (
-                      <img src={m.file_cover_final} alt={m.judul} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: '#94a3b8', fontSize: '12px' }}>
-                        Belum Ada Cover Final
-                      </div>
-                    )}
-                    <span style={{ position: 'absolute', top: '8px', right: '8px', background: m.is_published ? '#16a34a' : '#64748b', color: '#fff', fontSize: '10px', padding: '2px 8px', borderRadius: '10px', fontWeight: '700' }}>
-                      {m.is_published ? 'TAYANG DI KATALOG' : 'DRAFT KATALOG'}
-                    </span>
-                  </div>
-
-                  <div style={{ padding: '14px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                    <small style={{ color: '#1e3a8a', fontWeight: '700', fontSize: '10.5px' }}>{m.kode_referensi} · {m.kategori_buku}</small>
-                    <h4 style={{ fontSize: '13.5px', color: '#0f172a', margin: '4px 0 6px' }}>{m.judul}</h4>
-                    <small style={{ color: '#64748b' }}>Penulis: {m.nama_penulis_utama}</small>
-
-                    <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div>
-                        <small style={{ display: 'block', fontSize: '10px', color: '#64748b' }}>Harga Jual</small>
-                        <b style={{ fontSize: '13px', color: '#0f172a' }}>Rp {(m.harga || 85000).toLocaleString('id-ID')}</b>
-                      </div>
-                      <button
-                        onClick={() => {
-                          setSelectedManuscript(m);
-                          setEditCover(m.file_cover_final || '');
-                          setEditSinopsis(m.sinopsis || m.deskripsi || '');
-                          setEditHarga(m.harga || 85000);
-                          setEditPublished(Boolean(m.is_published));
-                          setCatalogEditModalOpen(true);
-                        }}
-                        style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '5px 12px', borderRadius: '6px', fontSize: '11.5px', cursor: 'pointer' }}
-                      >
-                        Edit Katalog
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                      <th style={{ padding: '10px 12px' }}>Kode Ref</th>
+                      <th style={{ padding: '10px 12px' }}>Judul Buku</th>
+                      <th style={{ padding: '10px 12px' }}>ISBN</th>
+                      <th style={{ padding: '10px 12px' }}>Harga</th>
+                      <th style={{ padding: '10px 12px' }}>Tayang Publik</th>
+                      <th style={{ padding: '10px 12px' }}>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {manuscripts.map((m) => (
+                      <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '10px 12px', fontWeight: 700, color: '#1e3a8a' }}>{m.kode_referensi}</td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <b>{m.judul}</b>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>{m.nama_penulis_utama}</div>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>{m.isbn || 'Pra-ISBN'}</td>
+                        <td style={{ padding: '10px 12px' }}>Rp {(m.harga || 85000).toLocaleString('id-ID')}</td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span style={{ padding: '3px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600, background: m.is_published ? '#dcfce7' : '#f1f5f9', color: m.is_published ? '#166534' : '#475569' }}>
+                            {m.is_published ? 'Tayang' : 'Draft'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedManuscript(m);
+                              setEditCover(m.file_cover_final || m.file_draft_cover || '');
+                              setEditSinopsis(m.sinopsis || m.deskripsi || '');
+                              setEditHarga(m.harga || 85000);
+                              setEditPublished(Boolean(m.is_published));
+                              setCatalogEditModalOpen(true);
+                            }}
+                            style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '5px 12px', borderRadius: '6px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}
+                          >
+                            Edit Katalog
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
 
-        {/* TAB 5: SEMUA NASKAH & AUDIT LOG */}
+        {/* TAB 5: SEMUA NASKAH & AUDIT */}
         {activeTab === 'all_manu' && (
           <div>
-            <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Master Data Naskah &amp; Audit Log Perubahan Status</h2>
+            <div style={{ marginBottom: '16px' }}>
+              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Seluruh Naskah & Jejak Audit Sistem</h2>
               <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Pencatatan riwayat siklus hidup 8 status alur penerbitan (State Machine) sesuai skema tabel riwayat_status_naskah PRD.
+                Pencarian menyeluruh lintas jurusan dan tahapan penerbitan beserta riwayat perubahan status.
               </p>
             </div>
 
-            {/* FILTERS */}
-            <div style={{ display: 'flex', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '16px' }}>
               <input
                 type="text"
-                placeholder="Cari judul, penulis, kode ref..."
+                placeholder="Cari kode referensi, judul, atau nama penulis..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px', minWidth: '240px' }}
+                style={{ flex: 1, minWidth: '220px', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
               />
-
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
                 style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
               >
-                <option value="Semua">Semua Status (8 Alur)</option>
+                <option value="Semua">Semua Status</option>
                 {STATUS_STEPS.map((s) => (
-                  <option key={s.key} value={s.key}>{s.num}. {s.label}</option>
+                  <option key={s.key} value={s.key}>{s.label}</option>
                 ))}
               </select>
-
               <select
                 value={jurusanFilter}
                 onChange={(e) => setJurusanFilter(e.target.value)}
@@ -736,464 +990,273 @@ export default function AdminPortal() {
               </select>
             </div>
 
-            {/* TABLE */}
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left' }}>
-                    <th style={{ padding: '10px' }}>Kode Ref</th>
-                    <th style={{ padding: '10px' }}>Judul Naskah</th>
-                    <th style={{ padding: '10px' }}>Penulis</th>
-                    <th style={{ padding: '10px' }}>Jurusan</th>
-                    <th style={{ padding: '10px' }}>Status Naskah</th>
-                    <th style={{ padding: '10px' }}>ISBN</th>
-                    <th style={{ padding: '10px' }}>Audit Log</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredManuscripts.map((m) => (
-                    <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '10px', fontWeight: '700', color: '#1e3a8a' }}>{m.kode_referensi}</td>
-                      <td style={{ padding: '10px', maxWidth: '280px' }}>
-                        <b>{m.judul}</b>
-                        <small style={{ display: 'block', color: '#64748b' }}>{m.kategori_buku}</small>
-                      </td>
-                      <td style={{ padding: '10px' }}>{m.nama_penulis_utama}</td>
-                      <td style={{ padding: '10px' }}>{getJurusanNama(m.id_jurusan)}</td>
-                      <td style={{ padding: '10px' }}>
-                        <span className={`status-pill ${getStatusBadge(m.status)}`}>
-                          {m.status}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px', fontFamily: 'monospace' }}>
-                        {m.isbn || <span style={{ color: '#94a3b8' }}>-</span>}
-                      </td>
-                      <td style={{ padding: '10px' }}>
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                      <th style={{ padding: '10px 12px' }}>Kode Ref</th>
+                      <th style={{ padding: '10px 12px' }}>Judul & Penulis</th>
+                      <th style={{ padding: '10px 12px' }}>Jurusan</th>
+                      <th style={{ padding: '10px 12px' }}>Status</th>
+                      <th style={{ padding: '10px 12px' }}>Audit Log</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredManuscripts.map((m) => (
+                      <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '10px 12px', fontWeight: 700, color: '#1e3a8a' }}>{m.kode_referensi}</td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <b>{m.judul}</b>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>{m.nama_penulis_utama}</div>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>{getJurusanNama(m.id_jurusan)}</td>
+                        <td style={{ padding: '10px 12px' }}>
+                          <span className={`status-pill ${getStatusBadge(m.status)}`}>{m.status}</span>
+                        </td>
+                        <td style={{ padding: '10px 12px' }}>
                           <button
-                            onClick={() => {
-                              setSelectedManuscript(m);
-                              setDetailModalOpen(true);
-                            }}
-                            style={{ background: '#1e3a8a', border: 0, color: '#fff', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' }}
-                          >
-                            Cek Naskah
-                          </button>
-                          <button
+                            type="button"
                             onClick={() => {
                               setSelectedManuscript(m);
                               setAuditModalOpen(true);
                             }}
-                            style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#1e3a8a', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: '600', cursor: 'pointer' }}
+                            style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '5px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}
                           >
-                            {m.riwayat_status_naskah?.length || 1} Log
+                            Lihat Riwayat ({m.riwayat_status_naskah?.length || 0})
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
       </main>
 
-      {/* MODAL APPROVE & UNGGAH MOU (FR-05) */}
-      {mouModalOpen && selectedManuscript && (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <div className="modal-hd">
-              <h3>Setujui Kelayakan Awal &amp; Unggah Template MoU</h3>
-              <button className="c-btn" onClick={() => setMouModalOpen(false)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <p>
-                Hasil skrining otomatis AI untuk naskah <b>{selectedManuscript.judul}</b> memenuhi standar kelayakan PNB Press (Skor: {selectedManuscript.ai_skor_fuzzy}/100).
-              </p>
-              <div style={{ marginTop: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>Unggah Berkas Template MoU Resmi (.pdf / .docx):</label>
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) setMouFileName(f.name);
-                  }}
-                  style={{ width: '100%', marginBottom: '8px', fontSize: '12px' }}
-                />
-                <input
-                  type="text"
-                  value={mouFileName}
-                  onChange={(e) => setMouFileName(e.target.value)}
-                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
-                />
-              </div>
-            </div>
-            <div className="modal-ft">
-              <button className="btn-sec" onClick={() => setMouModalOpen(false)}>Batal</button>
-              <button
-                className="btn-pri"
-                onClick={() => {
-                  approveAndUploadMou(selectedManuscript.id, mouFileName);
-                  setMouModalOpen(false);
-                  setSelectedManuscript(null);
-                }}
-              >
-                Setujui &amp; Kirim Template MoU ke Penulis
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL VALIDASI PEMBAYARAN & PRA-ISBN (FR-10 & FR-11) */}
-      {paymentModalOpen && selectedManuscript && (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <div className="modal-hd">
-              <h3>Validasi Pembayaran Administrasi &amp; Publikasi Pra-ISBN</h3>
-              <button className="c-btn" onClick={() => setPaymentModalOpen(false)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <p>
-                Verifikasi resi pembayaran dari Penulis: <b>{selectedManuscript.file_bukti_bayar}</b>.
-                Setelah divalidasi, naskah akan berlanjut ke tahap pengurusan ISBN.
-              </p>
-
-              <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', margin: '14px 0' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={publishPraIsbn}
-                    onChange={(e) => setPublishPraIsbn(e.target.checked)}
-                  />
-                  <span>Aktifkan Tayang di Web Katalog Publik (Pra-ISBN) [is_published = true]</span>
-                </label>
-                <small style={{ color: '#64748b', display: 'block', marginTop: '4px' }}>
-                  Sesuai FR-11: Buku dapat langsung dipromosikan di katalog web sebelum nomor ISBN resmi terbit.
-                </small>
-              </div>
-            </div>
-            <div className="modal-ft">
-              <button className="btn-sec" onClick={() => setPaymentModalOpen(false)}>Batal</button>
-              <button
-                className="btn-pri"
-                onClick={() => {
-                  validatePaymentAndPublish(selectedManuscript.id, { isPublished: publishPraIsbn });
-                  setPaymentModalOpen(false);
-                  setSelectedManuscript(null);
-                }}
-              >
-                Konfirmasi Pembayaran Valid
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL EDIT KATALOG DETAIL */}
-      {catalogEditModalOpen && selectedManuscript && (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <div className="modal-hd">
-              <h3>Perbarui Informasi Katalog Publik ({selectedManuscript.kode_referensi})</h3>
-              <button className="c-btn" onClick={() => setCatalogEditModalOpen(false)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>URL Cover Final / Mockup:</label>
-                  <input
-                    type="text"
-                    value={editCover}
-                    onChange={(e) => setEditCover(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Harga Buku (Rp):</label>
-                  <input
-                    type="number"
-                    value={editHarga}
-                    onChange={(e) => setEditHarga(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Sinopsis Katalog:</label>
-                  <textarea
-                    rows={4}
-                    value={editSinopsis}
-                    onChange={(e) => setEditSinopsis(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
-                  />
-                </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={editPublished}
-                    onChange={(e) => setEditPublished(e.target.checked)}
-                  />
-                  <span>Tampilkan di Halaman Katalog Publik (is_published = true)</span>
-                </label>
-              </div>
-            </div>
-            <div className="modal-ft">
-              <button className="btn-sec" onClick={() => setCatalogEditModalOpen(false)}>Batal</button>
-              <button
-                className="btn-pri"
-                onClick={() => {
-                  updateCatalogDetails(selectedManuscript.id, {
-                    coverFinal: editCover,
-                    sinopsis: editSinopsis,
-                    harga: editHarga,
-                    isPublished: editPublished
-                  });
-                  setCatalogEditModalOpen(false);
-                  setSelectedManuscript(null);
-                }}
-              >
-                Simpan Informasi Katalog
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL REVISI BERKAS AWAL (FR-05: catatan_penolakan) */}
+      {/* MODAL 1: MINTA REVISI BERKAS AWAL */}
       {initialRevisionModalOpen && selectedManuscript && (
-        <div className="modal-overlay">
-          <div className="modal-card">
-            <div className="modal-hd">
-              <h3>Catatan Perbaikan Berkas Awal</h3>
-              <button className="c-btn" onClick={() => setInitialRevisionModalOpen(false)}>✕</button>
-            </div>
-            <div className="modal-body">
-              <p>
-                Tuliskan catatan kelengkapan atau perbaikan awal untuk naskah <b>{selectedManuscript.judul}</b> agar dapat dilengkapi oleh Penulis.
-              </p>
-              <textarea
-                rows={4}
-                value={initialRevisionNote}
-                onChange={(e) => setInitialRevisionNote(e.target.value)}
-                placeholder="Contoh: Mohon lengkapi bagian Daftar Pustaka dan Profil Penulis sesuai standar 6 komponen buku PNB Press."
-                style={{ width: '100%', padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '12.5px', marginTop: '10px' }}
-              />
-            </div>
-            <div className="modal-ft">
-              <button className="btn-sec" onClick={() => setInitialRevisionModalOpen(false)}>Batal</button>
-              <button
-                className="btn-pri"
-                onClick={() => {
-                  if (!initialRevisionNote.trim()) {
-                    showToast('Harap isi catatan perbaikan terlebih dahulu.');
-                    return;
-                  }
-                  requestInitialRevision(selectedManuscript.id, initialRevisionNote.trim());
-                  setInitialRevisionModalOpen(false);
-                  setInitialRevisionNote('');
-                }}
-              >
-                Kirim Catatan ke Penulis
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DETAIL & PEMERIKSAAN NASKAH LENGKAP (ADMIN) */}
-      {detailModalOpen && selectedManuscript && (
         <div
-          className="modal-overlay"
-          onClick={(e) => {
-            if (e.target.classList.contains('modal-overlay')) setDetailModalOpen(false);
-          }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          onClick={() => !sendingRevision && setInitialRevisionModalOpen(false)}
         >
-          <div className="modal-card" style={{ maxWidth: '680px' }}>
-            <div className="modal-hd">
-              <div>
-                <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px', display: 'inline-block', marginBottom: '4px' }}>
-                  {selectedManuscript.kode_referensi} · {selectedManuscript.kategori_buku}
-                </span>
-                <h3>Pemeriksaan Detail Naskah &amp; Kelengkapan Berkas</h3>
-              </div>
-              <button type="button" className="c-btn" onClick={() => setDetailModalOpen(false)}>✕</button>
-            </div>
-            <div className="modal-body" style={{ maxHeight: '68vh', overflowY: 'auto', display: 'grid', gap: '14px' }}>
-              <div>
-                <h4 style={{ fontSize: '15.5px', color: '#0f172a', margin: '0 0 6px' }}>{selectedManuscript.judul}</h4>
-                <span className={`status-pill ${getStatusBadge(selectedManuscript.status)}`}>
-                  {selectedManuscript.status}
-                </span>
-              </div>
-
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px' }}>
-                <b style={{ fontSize: '12.5px', color: '#1e3a8a', display: 'block', marginBottom: '6px' }}>1. Abstrak / Deskripsi Singkat Naskah</b>
-                <p style={{ fontSize: '12.5px', color: '#334155', margin: 0, lineHeight: 1.55 }}>
-                  {selectedManuscript.deskripsi || selectedManuscript.sinopsis || '-'}
-                </p>
-              </div>
-
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', fontSize: '12.5px', color: '#334155' }}>
-                <b style={{ color: '#1e3a8a', display: 'block', marginBottom: '6px' }}>2. Biodata Penulis Utama &amp; Tim (Co-Author)</b>
-                <div><b>Penulis Utama:</b> {selectedManuscript.nama_penulis_utama} ({selectedManuscript.kategori_penulis})</div>
-                <div><b>Jurusan:</b> {getJurusanNama(selectedManuscript.id_jurusan)}</div>
-                <div><b>NIP / NIM / NIK:</b> {selectedManuscript.nomor_identitas_penulis || '-'} · <b>WhatsApp:</b> {selectedManuscript.no_wa_penulis || '-'}</div>
-                {selectedManuscript.anggota_penulis?.length > 0 && (
-                  <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid #e2e8f0' }}>
-                    <b>Anggota Tim ({selectedManuscript.anggota_penulis.length} orang):</b>
-                    <ul style={{ margin: '4px 0 0 18px', padding: 0 }}>
-                      {selectedManuscript.anggota_penulis.map((a, idx) => (
-                        <li key={idx}>
-                          {a.nama_anggota} ({a.kategori_anggota} · {getJurusanNama(a.id_jurusan)} · {a.nomor_identitas || '-'})
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', fontSize: '12.5px', color: '#334155' }}>
-                <b style={{ color: '#1e3a8a', display: 'block', marginBottom: '8px' }}>3. Berkas Naskah &amp; Dokumen Alur Penerbitan</b>
-                <div style={{ display: 'grid', gap: '6px' }}>
-                  {[
-                    ['Naskah Mentah', selectedManuscript.file_naskah_mentah],
-                    ['Template MoU Admin', selectedManuscript.file_mou_admin],
-                    ['MoU Bertanda Tangan Penulis', selectedManuscript.file_mou_ttd],
-                    ['Draft Layout', selectedManuscript.file_draft_layout],
-                    ['Draft Cover', selectedManuscript.file_draft_cover],
-                    ['Bukti Pembayaran', selectedManuscript.file_bukti_bayar]
-                  ].map(([label, fname]) => (
-                    <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#fff', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                      <span><b>{label}:</b> {fname || <span style={{ color: '#94a3b8' }}>Belum tersedia</span>}</span>
-                      {fname && (
-                        <button
-                          type="button"
-                          onClick={() => showToast(`Mengunduh berkas ${fname}...`)}
-                          style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', padding: '2px 8px', borderRadius: '5px', fontSize: '11px', fontWeight: '600', cursor: 'pointer' }}
-                        >
-                          Unduh
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '12px', fontSize: '12px', color: '#1e3a8a' }}>
-                <b>4. Ringkasan Skrining AI:</b> Skor Fuzzy <b>{selectedManuscript.ai_skor_fuzzy ?? 90}/100</b> · Halaman: <b>{selectedManuscript.ai_jumlah_halaman || 148}</b> · Struktur: <b>{selectedManuscript.ai_skor_struktur ?? 100}%</b> · Kemiripan: <b>{selectedManuscript.ai_skor_kemiripan ?? 12.5}%</b>
-                <p style={{ margin: '4px 0 0', color: '#334155' }}>{selectedManuscript.ai_catatan}</p>
-              </div>
-            </div>
-            <div className="modal-ft">
-              {selectedManuscript.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL && (
-                <button
-                  type="button"
-                  className="btn-pri"
-                  onClick={() => {
-                    setDetailModalOpen(false);
-                    setMouFileName(`MOU_Resmi_${selectedManuscript.kode_referensi}.pdf`);
-                    setMouModalOpen(true);
-                  }}
-                >
-                  ✓ Setujui &amp; Unggah MoU
-                </button>
-              )}
-              <button type="button" className="btn-sec" onClick={() => setDetailModalOpen(false)}>Tutup</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL AUDIT LOG RIWAYAT STATUS */}
-      {auditModalOpen && selectedManuscript && (
-        <div
-          className="modal-overlay"
-          onClick={(e) => {
-            if (e.target.classList.contains('modal-overlay')) {
-              setAuditModalOpen(false);
-              setSelectedManuscript(null);
-            }
-          }}
-        >
-          <div className="modal-card">
-            <div className="modal-hd">
-              <div>
-                <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px', display: 'inline-block', marginBottom: '4px' }}>
-                  {selectedManuscript.kode_referensi}
-                </span>
-                <h3>Riwayat Audit Log Status Naskah</h3>
-              </div>
+          <form
+            onSubmit={handleSubmitInitialRevision}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px', boxShadow: '0 20px 40px rgba(15, 23, 42, 0.2)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+              <h3 style={{ margin: 0, fontSize: '17px', color: '#0f172a' }}>Catatan Perbaikan Berkas Awal</h3>
               <button
                 type="button"
-                className="c-btn"
-                onClick={() => {
-                  setAuditModalOpen(false);
-                  setSelectedManuscript(null);
-                }}
+                disabled={sendingRevision}
+                onClick={() => setInitialRevisionModalOpen(false)}
+                style={{ background: 'none', border: 0, fontSize: '16px', cursor: 'pointer', color: '#64748b' }}
               >
                 ✕
               </button>
             </div>
-            <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
-              <p style={{ marginBottom: '14px', color: '#0f172a' }}>
-                <b>{selectedManuscript.judul}</b>
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {(selectedManuscript.riwayat_status_naskah || []).map((log, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: 'flex',
-                      gap: '12px',
-                      alignItems: 'flex-start',
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '10px',
-                      padding: '10px 14px'
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: '24px',
-                        height: '24px',
-                        borderRadius: '50%',
-                        background: '#1e3a8a',
-                        color: '#fff',
-                        fontSize: '11px',
-                        fontWeight: '700',
-                        display: 'grid',
-                        placeItems: 'center',
-                        flexShrink: 0
-                      }}
-                    >
-                      {idx + 1}
-                    </span>
-                    <div style={{ flex: 1 }}>
-                      <b style={{ fontSize: '12.5px', color: '#0f172a', display: 'block' }}>{log.status_baru}</b>
-                      <small style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>
-                        Oleh: {log.diubah_oleh} · {log.waktu}
-                      </small>
-                      {log.keterangan && (
-                        <p style={{ fontSize: '12px', color: '#334155', margin: '4px 0 0' }}>{log.keterangan}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="modal-ft">
+            <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 14px', lineHeight: 1.5 }}>
+              Tuliskan catatan kelengkapan atau perbaikan awal untuk naskah <b>{selectedManuscript.judul}</b> ({selectedManuscript.kode_referensi}) agar dapat dilengkapi oleh Penulis.
+            </p>
+            <textarea
+              rows="4"
+              required
+              disabled={sendingRevision}
+              value={initialRevisionNote}
+              onChange={(e) => setInitialRevisionNote(e.target.value)}
+              placeholder="Contoh: Mohon lengkapi bagian Daftar Pustaka dan Profil Penulis sesuai standar 6 komponen buku PNB Press."
+              style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button
                 type="button"
-                className="btn-sec"
-                onClick={() => {
-                  setAuditModalOpen(false);
-                  setSelectedManuscript(null);
+                disabled={sendingRevision}
+                onClick={() => setInitialRevisionModalOpen(false)}
+                style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 600, fontSize: '12.5px', cursor: 'pointer' }}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={sendingRevision}
+                style={{
+                  padding: '9px 18px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: '#1e3a8a',
+                  color: '#fff',
+                  fontWeight: 600,
+                  fontSize: '12.5px',
+                  cursor: sendingRevision ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  opacity: sendingRevision ? 0.85 : 1
                 }}
               >
-                Tutup
+                {sendingRevision && <span className="adm-spinner" />}
+                <span>{sendingRevision ? 'Mengirim ke Penulis...' : 'Kirim Catatan ke Penulis'}</span>
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 2: SETUJUI & UNGGAH TEMPLATE MOU */}
+      {mouModalOpen && selectedManuscript && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          onClick={() => !uploadingMou && setMouModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmApproveMou}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 8px' }}>Setujui Kelayakan & Unggah MoU Resmi</h3>
+            <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 14px' }}>
+              Naskah: <b>{selectedManuscript.judul}</b> ({selectedManuscript.kode_referensi})
+            </p>
+            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
+              Pilih File Template MoU (.pdf) *
+            </label>
+            <input
+              type="file"
+              accept=".pdf"
+              required
+              onChange={(e) => setMouFile(e.target.files?.[0] || null)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button
+                type="button"
+                onClick={() => setMouModalOpen(false)}
+                style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={uploadingMou}
+                style={{ padding: '8px 16px', borderRadius: '8px', border: 0, background: '#16a34a', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+              >
+                {uploadingMou ? 'Mengunggah...' : 'Setujui & Kirim MoU'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 3: VALIDASI PEMBAYARAN */}
+      {paymentModalOpen && selectedManuscript && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          onClick={() => setPaymentModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmValidatePayment}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 8px' }}>Validasi Pembayaran Administrasi</h3>
+            <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 12px' }}>
+              Konfirmasi keabsahan bukti transfer untuk naskah <b>{selectedManuscript.judul}</b>.
+            </p>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', marginBottom: '12px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={publishPraIsbn}
+                onChange={(e) => setPublishPraIsbn(e.target.checked)}
+              />
+              <span>Tayangkan langsung ke Katalog Pra-ISBN publik</span>
+            </label>
+            <textarea
+              rows="3"
+              placeholder="Catatan validasi (opsional)..."
+              value={paymentNote}
+              onChange={(e) => setPaymentNote(e.target.value)}
+              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
+              <button type="button" onClick={() => setPaymentModalOpen(false)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff' }}>Batal</button>
+              <button type="submit" disabled={validatingPayment} style={{ padding: '8px 16px', borderRadius: '8px', border: 0, background: '#16a34a', color: '#fff', fontWeight: 600 }}>
+                {validatingPayment ? 'Memvalidasi...' : 'Validasi & Ajukan ISBN'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 4: EDIT KATALOG PRA-ISBN */}
+      {catalogEditModalOpen && selectedManuscript && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          onClick={() => setCatalogEditModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveCatalogEdit}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 12px' }}>Edit Metadata Katalog Buku</h3>
+            <div style={{ display: 'grid', gap: '10px', fontSize: '12.5px' }}>
+              <div>
+                <label style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Harga Buku (Rp)</label>
+                <input type="number" value={editHarga} onChange={(e) => setEditHarga(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Sinopsis Katalog</label>
+                <textarea rows="3" value={editSinopsis} onChange={(e) => setEditSinopsis(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                <input type="checkbox" checked={editPublished} onChange={(e) => setEditPublished(e.target.checked)} />
+                <span>Tampilkan di Katalog Publik</span>
+              </label>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
+              <button type="button" onClick={() => setCatalogEditModalOpen(false)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff' }}>Batal</button>
+              <button type="submit" style={{ padding: '8px 16px', borderRadius: '8px', border: 0, background: '#1e3a8a', color: '#fff', fontWeight: 600 }}>Simpan Katalog</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 5: DETAIL & AUDIT LOG */}
+      {(detailModalOpen || auditModalOpen) && selectedManuscript && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          onClick={() => {
+            setDetailModalOpen(false);
+            setAuditModalOpen(false);
+          }}
+        >
+          <div
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '620px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0 }}>{selectedManuscript.judul} ({selectedManuscript.kode_referensi})</h3>
+              <button onClick={() => { setDetailModalOpen(false); setAuditModalOpen(false); }} style={{ background: 'none', border: 0, fontSize: '16px', cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ fontSize: '13px', color: '#334155', display: 'grid', gap: '6px', marginBottom: '16px' }}>
+              <div><b>Penulis Utama:</b> {selectedManuscript.nama_penulis_utama}</div>
+              <div><b>Jurusan:</b> {getJurusanNama(selectedManuscript.id_jurusan)}</div>
+              <div><b>Status:</b> {selectedManuscript.status}</div>
+              <div><b>File Naskah:</b> {selectedManuscript.file_naskah_mentah || '-'}</div>
+              <div><b>File MoU Admin:</b> {selectedManuscript.file_mou_admin || '-'}</div>
+              <div><b>File MoU TTD:</b> {selectedManuscript.file_mou_ttd || '-'}</div>
+            </div>
+            <h4 style={{ margin: '0 0 8px' }}>Riwayat Status & Audit Log</h4>
+            <div style={{ display: 'grid', gap: '8px' }}>
+              {(selectedManuscript.riwayat_status_naskah || []).map((log, i) => (
+                <div key={i} style={{ padding: '10px', background: '#f8fafc', borderRadius: '8px', borderLeft: '3px solid #1e3a8a', fontSize: '12.5px' }}>
+                  <b>{log.status_baru}</b>
+                  <div style={{ color: '#475569', marginTop: '2px' }}>{log.keterangan}</div>
+                  {log.diubah_oleh && <small style={{ color: '#64748b' }}>Oleh: {log.diubah_oleh}</small>}
+                </div>
+              ))}
             </div>
           </div>
         </div>
