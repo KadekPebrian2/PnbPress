@@ -112,11 +112,12 @@ def login_with_google(
             payload.credential,
             google_requests.Request(),
             settings.GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=10,
         )
-    except ValueError:
+    except ValueError as err:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token Google tidak valid atau sudah kedaluwarsa.",
+            detail=f"Token Google tidak valid: {str(err)}",
         )
 
     if not idinfo.get("email_verified"):

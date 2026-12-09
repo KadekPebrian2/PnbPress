@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useRef } from 'react';
+import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import { api, getAuthToken, setAuthToken } from '../services/api';
 
 const AuthContext = createContext();
 
@@ -16,13 +17,13 @@ export const USER_PROFILES = {
   [ROLES.PENULIS]: {
     role: ROLES.PENULIS,
     roleLabel: 'Penulis (Civitas & Umum)',
-    name: 'Dr. Ir. I Made Kertayasa, M.T.',
+    name: 'Penulis PNB Press',
     email: 'penulis@pnb.ac.id',
     username: 'penulis',
     password: DEFAULT_DEMO_PW,
-    idNumber: 'NIDN 0014087801',
-    dept: 'Teknik Mesin PNB',
-    avatar: 'MK',
+    idNumber: '-',
+    dept: 'Penulis Mandiri',
+    avatar: 'PN',
     portalTitle: 'Author Portal PNB Press',
     description: 'Pengajuan naskah baru, monitoring 8 status alur penerbitan, tandatangan MoU, review draft layout/cover, dan unggah bukti bayar.'
   },
@@ -72,14 +73,14 @@ export const DUMMY_ACCOUNTS = [
     role: ROLES.PENULIS,
     label: 'Penulis (Civitas / Umum)',
     badge: 'Penulis',
-    name: 'Dr. Ir. I Made Kertayasa, M.T.',
+    name: 'Penulis PNB Press',
     email: 'penulis@pnb.ac.id',
     username: 'penulis',
     password: DEFAULT_DEMO_PW,
-    avatar: 'MK',
+    avatar: 'PN',
     avatarBg: '#1e3a8a',
-    nip: 'NIDN 0014087801 (Teknik Mesin)',
-    aliases: ['penulis', 'penulis@pnb.ac.id', 'kertayasa@pnb.ac.id', 'user@pnb.ac.id']
+    nip: 'Civitas / Umum',
+    aliases: ['penulis', 'penulis@pnb.ac.id']
   },
   {
     role: ROLES.ADMIN,
@@ -91,8 +92,8 @@ export const DUMMY_ACCOUNTS = [
     password: DEFAULT_DEMO_PW,
     avatar: 'AP',
     avatarBg: '#d97706',
-    nip: 'NIP 198504122010121003 (Redaksi PNB)',
-    aliases: ['admin', 'admin@pnb.ac.id', 'admin.press@pnb.ac.id', 'admin_pnb']
+    nip: 'Sekretariat Redaksi PNB',
+    aliases: ['admin', 'admin@pnb.ac.id', 'admin_pnb']
   },
   {
     role: ROLES.MITRA,
@@ -105,7 +106,7 @@ export const DUMMY_ACCOUNTS = [
     avatar: 'DP',
     avatarBg: '#059669',
     nip: 'Mitra Percetakan & Layout',
-    aliases: ['mitra', 'mitra@deepublish.co.id', 'mitra@pnb.ac.id', 'deepublish']
+    aliases: ['mitra', 'mitra@deepublish.co.id']
   },
   {
     role: ROLES.DIREKTUR,
@@ -122,24 +123,60 @@ export const DUMMY_ACCOUNTS = [
   }
 ];
 
+function buildInitials(nama) {
+  return (
+    nama
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('') || 'PN'
+  );
+}
+
 export function AuthProvider({ children }) {
-  const [currentUser, setCurrentUser] = useState(null);
-  const [toastMessage, setToastMessage] = useState('');
-  const [toastVisible, setToastVisible] = useState(false);
-  const [viewPublicLanding, setViewPublicLanding] = useState(false);
-  const [registeredUsers, setRegisteredUsers] = useState(() => {
+  const [currentUser, setCurrentUser] = useState(() => {
     try {
-      const saved = localStorage.getItem('pnb_press_registered_users');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+      const savedUser = localStorage.getItem('pnb_user');
+      if (savedUser && getAuthToken()) {
+        return JSON.parse(savedUser);
       }
     } catch {
       // Abaikan error localStorage
     }
-    return [];
+    return null;
   });
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const [viewPublicLanding, setViewPublicLanding] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const timerRef = useRef(null);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) return;
+
+    api
+      .getMe()
+      .then((user) => {
+        const nama = user.nama || user.email.split('@')[0];
+        const profile = {
+          ...(USER_PROFILES[user.role] || USER_PROFILES[ROLES.PENULIS]),
+          id: user.id,
+          role: user.role,
+          name: nama,
+          email: user.email,
+          avatar: buildInitials(nama),
+        };
+        setCurrentUser(profile);
+        localStorage.setItem('pnb_user', JSON.stringify(profile));
+      })
+      .catch(() => {
+        setAuthToken(null);
+        localStorage.removeItem('pnb_user');
+        setCurrentUser(null);
+      });
+  }, []);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -150,12 +187,48 @@ export function AuthProvider({ children }) {
     }, 2400);
   };
 
-  const login = (role, customProfile = null) => {
-    const profile = customProfile || USER_PROFILES[role];
-    if (profile) {
-      setCurrentUser(profile);
-      setViewPublicLanding(false);
-      showToast(`Masuk sebagai ${profile.roleLabel}`);
+  const applySession = (profile) => {
+    setCurrentUser(profile);
+    setViewPublicLanding(false);
+    showToast(`Masuk sebagai ${profile.name}`);
+  };
+
+  const loginWithCredentials = async (identifier, password) => {
+    try {
+      const data = await api.login(identifier.trim(), password);
+      const nama = data.user.nama || data.user.email.split('@')[0];
+      const profile = {
+        ...(USER_PROFILES[data.user.role] || USER_PROFILES[ROLES.PENULIS]),
+        id: data.user.id,
+        role: data.user.role,
+        name: nama,
+        email: data.user.email,
+        avatar: buildInitials(nama),
+      };
+      setAuthToken(data.access_token);
+      localStorage.removeItem('pnb_press_manuscripts_v2');
+      localStorage.setItem('pnb_user', JSON.stringify(profile));
+      applySession(profile);
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err.message || 'Email/Username atau kata sandi salah. Pastikan akun terdaftar di database.',
+      };
+    }
+  };
+
+  // Jika tombol cepat demo diklik, tetap login ke backend API asli agar mendapat JWT
+  const login = async (role, customProfile = null) => {
+    if (customProfile) {
+      applySession(customProfile);
+      return;
+    }
+    const target = USER_PROFILES[role];
+    if (!target) return;
+    const res = await loginWithCredentials(target.email, target.password);
+    if (!res.ok) {
+      showToast(res.error);
     }
   };
 
@@ -164,106 +237,69 @@ export function AuthProvider({ children }) {
 
     const response = await fetch(`${apiUrl}/auth/google`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ credential }),
     });
 
     const data = await response.json();
-
     if (!response.ok) {
       throw new Error(data.detail || 'Login dengan Google gagal.');
     }
 
     const namaPenulis = data.user.nama || data.user.email.split('@')[0];
-    const inisial =
-      namaPenulis
-        .split(' ')
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((w) => w[0].toUpperCase())
-        .join('') || 'PN';
-
     const googleProfile = {
       ...USER_PROFILES[ROLES.PENULIS],
       id: data.user.id,
+      role: data.user.role || ROLES.PENULIS,
       name: namaPenulis,
       email: data.user.email,
       dept: 'Penulis Mandiri',
-      avatar: inisial,
+      avatar: buildInitials(namaPenulis),
     };
 
-    localStorage.setItem('access_token', data.access_token);
+    setAuthToken(data.access_token);
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('pnb_press_manuscripts_v2');
     localStorage.setItem('pnb_user', JSON.stringify(googleProfile));
-    login(ROLES.PENULIS, googleProfile);
 
+    applySession(googleProfile);
     return googleProfile;
   };
 
-  const loginWithCredentials = (identifier, password) => {
-    const id = identifier.trim().toLowerCase();
-    const matchedDummy = DUMMY_ACCOUNTS.find(
-      (acc) => acc.aliases.includes(id) && (password === acc.password || password === `${acc.username}123`)
-    );
-    if (matchedDummy) {
-      login(matchedDummy.role);
-      return { ok: true };
-    }
-
-    const matchedRegistered = registeredUsers.find(
-      (u) => u.email.toLowerCase() === id && u.password === password
-    );
-    if (matchedRegistered) {
-      login(ROLES.PENULIS, {
-        ...USER_PROFILES[ROLES.PENULIS],
-        name: matchedRegistered.name,
-        email: matchedRegistered.email,
-        dept: matchedRegistered.dept || 'Penulis Mandiri',
-        avatar: matchedRegistered.name
-          .split(' ')
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((w) => w[0].toUpperCase())
-          .join('')
-      });
-      return { ok: true };
-    }
-
-    return {
-      ok: false,
-      error: 'Email/Username atau kata sandi tidak cocok. Gunakan salah satu akun demo di bawah.'
-    };
-  };
-
-  const registerAccount = (name, email, password, dept = 'Penulis Mandiri / Umum') => {
-    const newUser = { name: name.trim(), email: email.trim(), password, dept };
-    setRegisteredUsers((prev) => {
-      const next = [...prev, newUser];
-      try {
-        localStorage.setItem('pnb_press_registered_users', JSON.stringify(next));
-      } catch {
-        // Abaikan error quota
-      }
-      return next;
+  const registerAccount = async (name, email, password, dept = 'Penulis Mandiri / Umum') => {
+    const data = await api.registerPenulis({
+      nama: name.trim(),
+      email: email.trim(),
+      password,
+      confirm_password: password,
     });
-    login(ROLES.PENULIS, {
+    const nama = data.user.nama || name.trim();
+    const profile = {
       ...USER_PROFILES[ROLES.PENULIS],
-      name: newUser.name,
-      email: newUser.email,
-      dept: newUser.dept,
-      avatar: newUser.name
-        .split(' ')
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((w) => w[0].toUpperCase())
-        .join('') || 'PN'
-    });
+      id: data.user.id,
+      name: nama,
+      email: data.user.email,
+      dept,
+      avatar: buildInitials(nama),
+    };
+    setAuthToken(data.access_token);
+    localStorage.removeItem('pnb_press_manuscripts_v2');
+    localStorage.setItem('pnb_user', JSON.stringify(profile));
+    applySession(profile);
   };
 
+  // Tampilkan pop-up konfirmasi saat tombol Keluar ditekan
   const logout = () => {
+    setLogoutModalOpen(true);
+  };
+
+  // Eksekusi keluar setelah pengguna menekan "Ya, Keluar"
+  const confirmLogout = () => {
+    setLogoutModalOpen(false);
+    setAuthToken(null);
     localStorage.removeItem('access_token');
     localStorage.removeItem('pnb_user');
+    localStorage.removeItem('pnb_press_manuscripts_v2');
     setCurrentUser(null);
     setViewPublicLanding(false);
     showToast('Anda keluar dari sesi');
@@ -278,12 +314,105 @@ export function AuthProvider({ children }) {
         loginWithCredentials,
         registerAccount,
         logout,
+        confirmLogout,
         showToast,
         viewPublicLanding,
         setViewPublicLanding,
       }}
     >
       {children}
+
+      {/* POP-UP KONFIRMASI KELUAR (GLOBAL UNTUK SEMUA PORTAL) */}
+      {logoutModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.58)',
+            backdropFilter: 'blur(2px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
+          }}
+          onClick={() => setLogoutModalOpen(false)}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              maxWidth: '400px',
+              width: '100%',
+              padding: '24px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                width: '48px',
+                height: '48px',
+                borderRadius: '50%',
+                background: '#fef2f2',
+                color: '#dc2626',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: '12px',
+              }}
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </div>
+            <h3 style={{ margin: '0 0 8px', fontSize: '18px', color: '#0f172a' }}>
+              Konfirmasi Keluar
+            </h3>
+            <p style={{ margin: '0 0 20px', fontSize: '14px', color: '#475569', lineHeight: '1.5' }}>
+              Apakah Anda yakin ingin keluar dari akun <b>{currentUser?.name || 'ini'}</b>?
+            </p>
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setLogoutModalOpen(false)}
+                style={{
+                  flex: 1,
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmLogout}
+                style={{
+                  flex: 1,
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#dc2626',
+                  color: '#ffffff',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Ya, Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className={`toast ${toastVisible ? 'on' : ''}`} role="status" aria-live="polite">
         {toastMessage}
       </div>
