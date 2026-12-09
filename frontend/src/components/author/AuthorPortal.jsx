@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useManuscripts } from '../../context/ManuscriptContext';
+import { api } from '../../services/api';
 import '../../styles/author-landing.css';
 import PnbEmblem from '../PnbEmblem';
 import ProfileMenu from '../ProfileMenu';
@@ -44,6 +45,7 @@ export default function AuthorPortal() {
   const { currentUser, logout, showToast, setViewPublicLanding } = useAuth();
   const {
     manuscripts,
+    loading,
     submitManuscript,
     uploadSignedMou,
     submitRevisionNotes,
@@ -61,17 +63,23 @@ export default function AuthorPortal() {
   const [judul, setJudul] = useState('');
   const [deskripsi, setDeskripsi] = useState('');
   const [kategoriBuku, setKategoriBuku] = useState('Buku Ajar');
-  const [namaPenulisUtama, setNamaPenulisUtama] = useState(currentUser?.name || 'Dr. Ir. I Made Kertayasa, M.T.');
-  const [nipPenulis, setNipPenulis] = useState('NIDN 0014087801');
-  const [noWaPenulis, setNoWaPenulis] = useState('081238991200');
+  const [namaPenulisUtama, setNamaPenulisUtama] = useState(currentUser?.name || '');
+  const [nipPenulis, setNipPenulis] = useState('');
+  const [noWaPenulis, setNoWaPenulis] = useState('');
   const [kategoriPenulis, setKategoriPenulis] = useState('dosen');
-  const [jurusanPenulis, setJurusanPenulis] = useState(3); // Teknik Mesin
+  const [jurusanPenulis, setJurusanPenulis] = useState(1);
   const [tipePenulis, setTipePenulis] = useState('tunggal'); // 'tunggal' | 'tim'
   const [anggotaTim, setAnggotaTim] = useState([]);
   const [naskahFile, setNaskahFile] = useState(null);
   const [estimasiHalaman, setEstimasiHalaman] = useState(150);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [aiProcessingModal, setAiProcessingModal] = useState(null);
+
+  useEffect(() => {
+    if (currentUser?.name) {
+      setNamaPenulisUtama(currentUser.name);
+    }
+  }, [currentUser]);
 
   // Modal / Aksi State
   const [activeDetailNaskah, setActiveDetailNaskah] = useState(null);
@@ -83,8 +91,17 @@ export default function AuthorPortal() {
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedPaymentFile, setSelectedPaymentFile] = useState(null);
   const [previewDraftModal, setPreviewDraftModal] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const mainRef = useRef(null);
+
+  // Sinkronkan modal detail bila data naskah diperbarui dari server
+  useEffect(() => {
+    if (activeDetailNaskah) {
+      const updated = manuscripts.find((item) => item.id === activeDetailNaskah.id);
+      if (updated) setActiveDetailNaskah(updated);
+    }
+  }, [manuscripts]);
 
   const navItems = [
     ['dashboard', 'Dashboard'],
@@ -128,52 +145,133 @@ export default function AuthorPortal() {
     });
   };
 
-  // Submit Handler dengan Simulasi AI Cek Naskah
-  const handleSubmitNaskah = (e) => {
+  // Helper buka dokumen privat melalui Signed URL backend
+  const handleOpenPrivateDoc = async (folder, filename, naskahId, fallbackLabel) => {
+    if (!filename) {
+      showToast(`Dokumen ${fallbackLabel} belum tersedia.`);
+      return;
+    }
+    try {
+      const cleanName = filename.split('/').pop();
+      const res = await api.getSignedUrl(folder, cleanName, naskahId);
+      const targetUrl = res?.signed_url || res?.url;
+      if (targetUrl) {
+        const fullUrl = targetUrl.startsWith('http')
+          ? targetUrl
+          : `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '')}${targetUrl}`;
+        window.open(fullUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    } catch {
+      // Fallback informasi nama file jika storage lokal
+    }
+    showToast(`Membuka berkas: ${filename}`);
+  };
+
+  // Submit Handler terhubung langsung ke Backend FastAPI & Supabase
+  const handleSubmitNaskah = async (e) => {
     e.preventDefault();
     if (!judul.trim() || !deskripsi.trim()) {
       showToast('Mohon lengkapi judul dan deskripsi naskah.');
       return;
     }
+    if (!naskahFile) {
+      showToast('Mohon unggah file naskah (.docx atau .pdf) terlebih dahulu.');
+      return;
+    }
 
     setIsSubmitting(true);
-    setAiProcessingModal({ step: 1, text: 'Ekstraksi dokumen & analisis struktur (Regex/NLP)...' });
+    setAiProcessingModal({
+      step: 1,
+      text: 'Mengunggah naskah ke server & menjalankan analisis AI (NLP + Fuzzy Sugeno)...'
+    });
 
-    setTimeout(() => {
-      setAiProcessingModal({ step: 2, text: 'Pengecekan kemiripan teks internal (Sastrawi + TF-IDF)...' });
-    }, 900);
-
-    setTimeout(() => {
-      setAiProcessingModal({ step: 3, text: 'Inferensi Logika Fuzzy Sugeno Orde Nol (Rule Base & Defuzzifikasi)...' });
-    }, 1700);
-
-    setTimeout(() => {
-      const result = submitManuscript({
-        judul,
-        deskripsi,
+    try {
+      const result = await submitManuscript({
+        judul: judul.trim(),
+        deskripsi: deskripsi.trim(),
         kategori_buku: kategoriBuku,
         nama_penulis: namaPenulisUtama,
         id_jurusan: jurusanPenulis,
         kategori_penulis: kategoriPenulis,
-        nomor_identitas_penulis: nipPenulis,
-        no_wa_penulis: noWaPenulis,
+        nomor_identitas_penulis: nipPenulis.trim() || '-',
+        no_wa_penulis: noWaPenulis.trim() || '-',
         tipe_penulis: tipePenulis,
         anggota_penulis: tipePenulis === 'tim' ? anggotaTim : [],
-        file_naskah: naskahFile ? naskahFile.name : 'Naskah_Lengkap_Vokasi.docx',
+        file: naskahFile,
+        file_naskah: naskahFile,
         halamanEstimasi: estimasiHalaman
       });
 
-      setIsSubmitting(false);
-      setAiProcessingModal(null);
-      // Reset form
       setJudul('');
       setDeskripsi('');
       setAnggotaTim([]);
       setNaskahFile(null);
-      setActiveDetailNaskah(result);
+      if (result) setActiveDetailNaskah(result);
       setActiveTab('naskah');
-      showToast('Naskah berhasil diajukan & analisis AI selesai!');
-    }, 2500);
+    } catch (err) {
+      showToast(err.message || 'Gagal mengajukan naskah ke server.');
+    } finally {
+      setIsSubmitting(false);
+      setAiProcessingModal(null);
+    }
+  };
+
+  // Handler Unggah MoU Bertanda Tangan
+  const handleConfirmUploadMou = async (e) => {
+    e.preventDefault();
+    if (!activeDetailNaskah || !selectedMouFile) {
+      showToast('Pilih berkas PDF MoU yang sudah ditandatangani.');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await uploadSignedMou(activeDetailNaskah.id, selectedMouFile);
+      setMouUploadModalOpen(false);
+      setSelectedMouFile(null);
+    } catch (err) {
+      showToast(err.message || 'Gagal mengunggah dokumen MoU.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Handler Ajukan Revisi Draft
+  const handleConfirmRevisi = async (e) => {
+    e.preventDefault();
+    if (!activeDetailNaskah || !catatanRevisiText.trim()) {
+      showToast('Tuliskan catatan revisi terlebih dahulu.');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await submitRevisionNotes(activeDetailNaskah.id, catatanRevisiText.trim());
+      setRevisiModalOpen(false);
+      setCatatanRevisiText('');
+    } catch (err) {
+      showToast(err.message || 'Gagal mengirim catatan revisi.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Handler Unggah Bukti Pembayaran
+  const handleConfirmUploadPayment = async (e) => {
+    e.preventDefault();
+    if (!activeDetailNaskah || !selectedPaymentFile) {
+      showToast('Pilih file bukti transfer terlebih dahulu.');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await uploadPaymentReceipt(activeDetailNaskah.id, selectedPaymentFile);
+      setPaymentModalOpen(false);
+      setSelectedPaymentFile(null);
+    } catch (err) {
+      showToast(err.message || 'Gagal mengunggah bukti pembayaran.');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   // Filter manuscripts for this author
@@ -182,8 +280,8 @@ export default function AuthorPortal() {
     const matchStatus = statusFilter === 'Semua' || m.status === statusFilter;
     const matchQuery =
       !searchQuery ||
-      m.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      m.kode_referensi.toLowerCase().includes(searchQuery.toLowerCase());
+      (m.judul || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (m.kode_referensi || '').toLowerCase().includes(searchQuery.toLowerCase());
     return matchStatus && matchQuery;
   });
 
@@ -214,6 +312,41 @@ export default function AuthorPortal() {
   const inProgressCount = totalCount - publishedCount;
   const needFeedbackCount = authorManuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS).length;
 
+  // Filter khusus Tab MoU
+  const mouManuscripts = authorManuscripts.filter((m) => {
+    if (mouFilter === 'download') return m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS && Boolean(m.file_mou_admin);
+    if (mouFilter === 'upload') return m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS;
+    if (mouFilter === 'done') return Boolean(m.file_mou_ttd);
+    return (
+      m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS ||
+      Boolean(m.file_mou_admin) ||
+      Boolean(m.file_mou_ttd)
+    );
+  });
+
+  // Filter khusus Tab Tinjauan Draft
+  const draftManuscripts = authorManuscripts.filter(
+    (m) =>
+      m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS ||
+      m.status === STATUS_NASKAH.REVISI_DRAFT ||
+      Boolean(m.file_draft_layout) ||
+      Boolean(m.file_draft_cover)
+  );
+
+  // Filter khusus Tab Administrasi & Bayar
+  const paymentManuscripts = authorManuscripts.filter(
+    (m) =>
+      m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI ||
+      m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN ||
+      m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT ||
+      Boolean(m.file_bukti_bayar)
+  );
+
+  // Filter khusus Tab Buku Terbit
+  const publishedManuscripts = authorManuscripts.filter(
+    (m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published
+  );
+
   return (
     <div className="author-shell">
       {/* SIDEBAR */}
@@ -231,12 +364,12 @@ export default function AuthorPortal() {
 
         <div className="as-user">
           <div className="u-av" style={{ background: '#1e3a8a', color: '#fff' }}>
-            {currentUser?.avatar || 'MK'}
+            {currentUser?.avatar || 'PN'}
           </div>
           <div className="u-meta">
-            <b>{currentUser?.name || 'Dr. Ir. I Made Kertayasa'}</b>
-            <small>{currentUser?.dept || 'Teknik Mesin PNB'}</small>
-            <span className="u-role-pill">Penulis Sivitas PNB</span>
+            <b>{currentUser?.name || 'Penulis PNB Press'}</b>
+            <small>{currentUser?.email || currentUser?.dept || 'Penulis Mandiri'}</small>
+            <span className="u-role-pill">{currentUser?.dept || 'Penulis PNB Press'}</span>
           </div>
         </div>
 
@@ -285,7 +418,7 @@ export default function AuthorPortal() {
             <button className="ham-btn" onClick={() => setDrawerOpen(true)} aria-label="Buka navigasi">☰</button>
             <div className="tb-title">
               <h2>{navItems.find((n) => n[0] === activeTab)?.[1] || 'Author Portal'}</h2>
-              <small>Sistem Informasi Penerbitan Buku &amp; Katalog Digital</small>
+              <small>Sistem Informasi Penerbitan Buku & Katalog Digital</small>
             </div>
           </div>
 
@@ -300,7 +433,7 @@ export default function AuthorPortal() {
                 aria-haspopup="true"
                 aria-expanded={profileOpen}
               >
-                <div className="av-sm">{currentUser?.avatar || 'MK'}</div>
+                <div className="av-sm">{currentUser?.avatar || 'PN'}</div>
                 <span>{currentUser?.name?.split(' ')[0] || 'Penulis'}</span>
                 <small>▼</small>
               </button>
@@ -316,10 +449,10 @@ export default function AuthorPortal() {
             <div className="tab-pane">
               <div className="hero-banner">
                 <div className="hb-text">
-                  <h1>Selamat Datang, {currentUser?.name}!</h1>
+                  <h1>Selamat Datang, {currentUser?.name || 'Penulis PNB Press'}!</h1>
                   <p>
-                    Portal Pengajuan Naskah &amp; Penerbitan Buku Resmi Politeknik Negeri Bali.
-                    Kini terhubung langsung dengan modul verifikasi AI (NLP &amp; Fuzzy Sugeno) serta Tim Produksi PNB Press.
+                    Portal Pengajuan Naskah & Penerbitan Buku Resmi Politeknik Negeri Bali.
+                    Terhubung langsung dengan database Supabase, modul verifikasi AI (NLP & Fuzzy Sugeno), serta Tim Produksi PNB Press.
                   </p>
                   <div className="hb-actions">
                     <button className="btn-pri" onClick={() => go('pengajuan')}>
@@ -380,7 +513,7 @@ export default function AuthorPortal() {
               <div className="panel-box">
                 <div className="pb-header">
                   <div>
-                    <h3>Naskah Terkini &amp; Status 8 Tahapan</h3>
+                    <h3>Naskah Terkini & Status 8 Tahapan</h3>
                     <p>Pemantauan alur penerbitan dari pengajuan awal hingga penerbitan ISBN.</p>
                   </div>
                   <button className="link-btn" onClick={() => go('naskah')}>Lihat Semua →</button>
@@ -399,40 +532,54 @@ export default function AuthorPortal() {
                       </tr>
                     </thead>
                     <tbody>
-                      {manuscripts.slice(0, 4).map((m) => (
-                        <tr key={m.id}>
-                          <td><b>{m.kode_referensi}</b></td>
-                          <td style={{ maxWidth: '300px' }}>
-                            <div className="tbl-title">{m.judul}</div>
-                            <small className="tbl-sub">
-                              {getJurusanNama(m.id_jurusan)} · {m.tipe_penulis === 'tim' ? `Tim (${m.anggota_penulis?.length + 1} Penulis)` : 'Penulis Tunggal'}
-                            </small>
-                          </td>
-                          <td><span className="tbl-cat">{m.kategori_buku}</span></td>
-                          <td>
-                            <div className="ai-score-pill" title={m.ai_catatan}>
-                              <span>Skor AI: {m.ai_skor_fuzzy || 90}/100</span>
-                              <small>Struktur: {m.ai_skor_struktur}%</small>
-                            </div>
-                          </td>
-                          <td>
-                            <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>
-                              {m.status}
-                            </span>
-                          </td>
-                          <td>
-                            <button
-                              className="btn-tbl"
-                              onClick={() => {
-                                setActiveDetailNaskah(m);
-                                go('naskah');
-                              }}
-                            >
-                              Detail
-                            </button>
+                      {loading ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                            Memuat data naskah dari database...
                           </td>
                         </tr>
-                      ))}
+                      ) : manuscripts.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                            Belum ada naskah terdaftar untuk akun ini. Klik <b>+ Ajukan Naskah Baru</b> untuk mulai mengirim naskah.
+                          </td>
+                        </tr>
+                      ) : (
+                        manuscripts.slice(0, 4).map((m) => (
+                          <tr key={m.id}>
+                            <td><b>{m.kode_referensi}</b></td>
+                            <td style={{ maxWidth: '300px' }}>
+                              <div className="tbl-title">{m.judul}</div>
+                              <small className="tbl-sub">
+                                {getJurusanNama(m.id_jurusan)} · {m.tipe_penulis === 'tim' ? `Tim (${(m.anggota_penulis?.length || 0) + 1} Penulis)` : 'Penulis Tunggal'}
+                              </small>
+                            </td>
+                            <td><span className="tbl-cat">{m.kategori_buku}</span></td>
+                            <td>
+                              <div className="ai-score-pill" title={m.ai_catatan}>
+                                <span>Skor AI: {m.ai_skor_fuzzy ?? '-'}/100</span>
+                                <small>Struktur: {m.ai_skor_struktur ?? '-'}%</small>
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>
+                                {m.status}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                className="btn-tbl"
+                                onClick={() => {
+                                  setActiveDetailNaskah(m);
+                                  go('naskah');
+                                }}
+                              >
+                                Detail
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -445,7 +592,7 @@ export default function AuthorPortal() {
             <div className="tab-pane">
               <div className="panel-hd-action">
                 <div>
-                  <h2>Daftar Naskah &amp; Pelacakan Status</h2>
+                  <h2>Daftar Naskah & Pelacakan Status</h2>
                   <p>Pantau kemajuan setiap tahapan naskah sesuai Siklus 8 Status PRD PNB Press.</p>
                 </div>
                 <button className="btn-pri" onClick={() => go('pengajuan')}>
@@ -512,19 +659,19 @@ export default function AuthorPortal() {
                     <div className="mc-ai-box">
                       <div className="ai-metric">
                         <small>Jumlah Halaman</small>
-                        <b>{m.ai_jumlah_halaman || 148} Hal</b>
+                        <b>{m.ai_jumlah_halaman ?? '-'} Hal</b>
                       </div>
                       <div className="ai-metric">
                         <small>Kelengkapan Struktur</small>
-                        <b>{m.ai_skor_struktur || 100}%</b>
+                        <b>{m.ai_skor_struktur ?? '-'}%</b>
                       </div>
                       <div className="ai-metric">
                         <small>Kemiripan / Similarity</small>
-                        <b>{m.ai_skor_kemiripan || 12.5}%</b>
+                        <b>{m.ai_skor_kemiripan ?? '-'}%</b>
                       </div>
                       <div className="ai-metric highlight">
                         <small>Skor Fuzzy Sugeno</small>
-                        <b>{m.ai_skor_fuzzy || 90}/100</b>
+                        <b>{m.ai_skor_fuzzy ?? '-'}/100</b>
                       </div>
                     </div>
 
@@ -553,9 +700,7 @@ export default function AuthorPortal() {
                         <div className="action-row">
                           <button
                             className="btn-action-pri"
-                            onClick={() => {
-                              showToast(`Mengunduh file ${m.file_mou_admin || 'MOU_Template.pdf'}...`);
-                            }}
+                            onClick={() => handleOpenPrivateDoc('mou_admin', m.file_mou_admin, m.id, 'Template MoU')}
                           >
                             ⬇ Unduh Template MoU
                           </button>
@@ -563,6 +708,7 @@ export default function AuthorPortal() {
                             className="btn-action-suc"
                             onClick={() => {
                               setActiveDetailNaskah(m);
+                              setSelectedMouFile(null);
                               setMouUploadModalOpen(true);
                             }}
                           >
@@ -576,9 +722,7 @@ export default function AuthorPortal() {
                         <div className="action-row">
                           <button
                             className="btn-action-pri"
-                            onClick={() => {
-                              showToast(`Membuka pratinjau ${m.file_draft_layout} & cover...`);
-                            }}
+                            onClick={() => setPreviewDraftModal(m)}
                           >
                             Pratinjau Draft
                           </button>
@@ -586,6 +730,7 @@ export default function AuthorPortal() {
                             className="btn-action-warn"
                             onClick={() => {
                               setActiveDetailNaskah(m);
+                              setCatatanRevisiText('');
                               setRevisiModalOpen(true);
                             }}
                           >
@@ -607,6 +752,7 @@ export default function AuthorPortal() {
                             className="btn-action-suc"
                             onClick={() => {
                               setActiveDetailNaskah(m);
+                              setSelectedPaymentFile(null);
                               setPaymentModalOpen(true);
                             }}
                           >
@@ -632,7 +778,7 @@ export default function AuthorPortal() {
                         className="btn-detail-link"
                         onClick={() => setActiveDetailNaskah(m)}
                       >
-                        Detail &amp; Audit Log
+                        Detail & Audit Log
                       </button>
                     </div>
                   </div>
@@ -654,21 +800,21 @@ export default function AuthorPortal() {
                 <div className="form-header">
                   <h2>Formulir Pengajuan Naskah Buku Baru</h2>
                   <p>
-                    Lengkapi metadata buku, data penulis utama &amp; anggota tim co-author, serta unggah berkas naskah.
-                    Sistem akan memproses naskah dengan modul AI (NLP &amp; Logika Fuzzy Sugeno Orde Nol) untuk pengecekan awal kelayakan.
+                    Lengkapi metadata buku, data penulis utama & anggota tim co-author, serta unggah berkas naskah.
+                    Sistem akan memproses naskah dengan modul AI (NLP & Logika Fuzzy Sugeno Orde Nol) untuk pengecekan awal kelayakan.
                   </p>
                 </div>
 
                 <form className="prd-form" onSubmit={handleSubmitNaskah}>
                   {/* SEKSI 1: METADATA BUKU */}
                   <div className="form-section">
-                    <h3 className="fs-title">1. Informasi &amp; Metadata Buku</h3>
+                    <h3 className="fs-title">1. Informasi & Metadata Buku</h3>
                     <div className="form-group">
                       <label>Judul Naskah Buku *</label>
                       <input
                         type="text"
                         required
-                        placeholder="Contoh: Penerapan Smart Grid &amp; IoT pada Sistem Tenaga Vokasi"
+                        placeholder="Contoh: Penerapan Smart Grid & IoT pada Sistem Tenaga Vokasi"
                         value={judul}
                         onChange={(e) => setJudul(e.target.value)}
                       />
@@ -678,9 +824,11 @@ export default function AuthorPortal() {
                       <div className="form-group">
                         <label>Kategori / Jenis Buku *</label>
                         <select value={kategoriBuku} onChange={(e) => setKategoriBuku(e.target.value)}>
-                          {KATEGORI_BUKU.map((k) => (
-                            <option key={k} value={k}>{k}</option>
-                          ))}
+                          {(KATEGORI_BUKU || ['Buku Ajar', 'Buku Referensi', 'Monograf', 'Bunga Rampai']).map((k, idx) => {
+                            const val = typeof k === 'string' ? k : k.value || k.nama;
+                            const lbl = typeof k === 'string' ? k : k.label || k.nama;
+                            return <option key={val || idx} value={val}>{lbl}</option>;
+                          })}
                         </select>
                       </div>
                       <div className="form-group">
@@ -696,23 +844,23 @@ export default function AuthorPortal() {
                     </div>
 
                     <div className="form-group">
-                      <label>Abstrak / Deskripsi Singkat Naskah *</label>
+                      <label>Sinopsis / Deskripsi Singkat Naskah *</label>
                       <textarea
-                        rows={4}
+                        rows="4"
                         required
-                        placeholder="Uraikan intisari pembahasan, tujuan penulisan buku, dan target pembaca..."
+                        placeholder="Tuliskan ringkasan materi, tujuan pembelajaran, dan target pembaca buku..."
                         value={deskripsi}
                         onChange={(e) => setDeskripsi(e.target.value)}
                       />
                     </div>
                   </div>
 
-                  {/* SEKSI 2: DATA PENULIS UTAMA */}
+                  {/* SEKSI 2: IDENTITAS PENULIS UTAMA & TIM */}
                   <div className="form-section">
-                    <h3 className="fs-title">2. Biodata Penulis Utama</h3>
+                    <h3 className="fs-title">2. Identitas Penulis Utama & Tim Co-Author</h3>
                     <div className="form-row-2">
                       <div className="form-group">
-                        <label>Nama Lengkap &amp; Gelar *</label>
+                        <label>Nama Lengkap & Gelar Penulis Utama *</label>
                         <input
                           type="text"
                           required
@@ -721,191 +869,126 @@ export default function AuthorPortal() {
                         />
                       </div>
                       <div className="form-group">
-                        <label>Nomor Identitas (NIP / NIM / NIK) *</label>
+                        <label>Kategori Penulis *</label>
+                        <select value={kategoriPenulis} onChange={(e) => setKategoriPenulis(e.target.value)}>
+                          {(KATEGORI_PENULIS || ['dosen', 'tendik', 'mahasiswa', 'umum']).map((item, idx) => {
+                            const val = typeof item === 'string' ? item : item.value || item.id || item.kode;
+                            const lbl = typeof item === 'string' ? item.toUpperCase() : item.label || item.nama;
+                            return <option key={val || idx} value={val}>{lbl}</option>;
+                          })}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="form-row-2">
+                      <div className="form-group">
+                        <label>Jurusan / Unit Asal *</label>
+                        <select value={jurusanPenulis} onChange={(e) => setJurusanPenulis(Number(e.target.value))}>
+                          {(JURUSAN_LIST || []).map((j) => (
+                            <option key={j.id} value={j.id}>{j.nama}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label>NIDN / NIP / NIM / NIK *</label>
                         <input
                           type="text"
                           required
+                          placeholder="Masukkan nomor identitas resmi"
                           value={nipPenulis}
                           onChange={(e) => setNipPenulis(e.target.value)}
                         />
                       </div>
                     </div>
 
-                    <div className="form-row-3">
-                      <div className="form-group">
-                        <label>Status / Kategori Penulis *</label>
-                        <select value={kategoriPenulis} onChange={(e) => setKategoriPenulis(e.target.value)}>
-                          {KATEGORI_PENULIS.map((kp) => (
-                            <option key={kp.id} value={kp.id}>{kp.label}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="form-group">
-                        <label>Pilihan Jurusan di PNB *</label>
-                        <select
-                          value={jurusanPenulis}
-                          onChange={(e) => setJurusanPenulis(Number(e.target.value))}
-                        >
-                          {JURUSAN_LIST.map((j) => (
-                            <option key={j.id} value={j.id}>
-                              {j.nama} ({j.kode})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
+                    <div className="form-row-2">
                       <div className="form-group">
                         <label>Nomor WhatsApp Aktif *</label>
                         <input
                           type="text"
                           required
-                          placeholder="08123456789"
+                          placeholder="Contoh: 081234567890"
                           value={noWaPenulis}
                           onChange={(e) => setNoWaPenulis(e.target.value)}
                         />
                       </div>
-                    </div>
-                  </div>
-
-                  {/* SEKSI 3: TIPE PENULIS & ANGGOTA TIM DINAMIS (FR-03) */}
-                  <div className="form-section">
-                    <h3 className="fs-title">3. Status Kepenulisan &amp; Anggota Tim (Co-Authors)</h3>
-                    <div className="radio-group-row">
-                      <label className="radio-label">
-                        <input
-                          type="radio"
-                          name="tipe_penulis"
-                          value="tunggal"
-                          checked={tipePenulis === 'tunggal'}
-                          onChange={() => setTipePenulis('tunggal')}
-                        />
-                        <span>Penulis Tunggal</span>
-                      </label>
-                      <label className="radio-label">
-                        <input
-                          type="radio"
-                          name="tipe_penulis"
-                          value="tim"
-                          checked={tipePenulis === 'tim'}
-                          onChange={() => {
-                            setTipePenulis('tim');
-                            if (anggotaTim.length === 0) addAnggotaTim();
-                          }}
-                        />
-                        <span>Penulis Tim / Bersama (Co-Author)</span>
-                      </label>
+                      <div className="form-group">
+                        <label>Skema Kepenulisan *</label>
+                        <select value={tipePenulis} onChange={(e) => setTipePenulis(e.target.value)}>
+                          <option value="tunggal">Penulis Tunggal</option>
+                          <option value="tim">Tim / Co-Author</option>
+                        </select>
+                      </div>
                     </div>
 
                     {tipePenulis === 'tim' && (
-                      <div className="team-form-box">
-                        <div className="tfb-hd">
-                          <div>
-                            <h4>Daftar Anggota Tim Penulis</h4>
-                            <p>Tambahkan anggota tim tanpa mewajibkan anggota memiliki akun PNB Press.</p>
-                          </div>
-                          <button type="button" className="btn-add-team" onClick={addAnggotaTim}>
+                      <div style={{ marginTop: '14px', padding: '14px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                          <b>Daftar Anggota Penulis Bersama</b>
+                          <button type="button" className="btn-sec" onClick={addAnggotaTim}>
                             + Tambah Anggota
                           </button>
                         </div>
-
+                        {anggotaTim.length === 0 && (
+                          <small style={{ color: '#64748b' }}>Klik "+ Tambah Anggota" untuk menambahkan penulis kedua dan seterusnya.</small>
+                        )}
                         {anggotaTim.map((ang, idx) => (
-                          <div className="team-row-card" key={idx}>
-                            <div className="trc-head">
-                              <b>Penulis #{idx + 2}</b>
-                              <button
-                                type="button"
-                                className="trc-del"
-                                onClick={() => removeAnggotaTim(idx)}
-                              >
-                                Hapus
-                              </button>
-                            </div>
-                            <div className="trc-fields">
-                              <div className="form-group">
-                                <label>Nama Lengkap Anggota *</label>
-                                <input
-                                  type="text"
-                                  required
-                                  placeholder="Nama &amp; gelar anggota"
-                                  value={ang.nama_anggota}
-                                  onChange={(e) => updateAnggotaTim(idx, 'nama_anggota', e.target.value)}
-                                />
-                              </div>
-                              <div className="form-group">
-                                <label>Jurusan *</label>
-                                <select
-                                  value={ang.id_jurusan}
-                                  onChange={(e) => updateAnggotaTim(idx, 'id_jurusan', Number(e.target.value))}
-                                >
-                                  {JURUSAN_LIST.map((j) => (
-                                    <option key={j.id} value={j.id}>{j.nama}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="form-group">
-                                <label>Kategori *</label>
-                                <select
-                                  value={ang.kategori_anggota}
-                                  onChange={(e) => updateAnggotaTim(idx, 'kategori_anggota', e.target.value)}
-                                >
-                                  {KATEGORI_PENULIS.map((kp) => (
-                                    <option key={kp.id} value={kp.id}>{kp.label}</option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="form-group">
-                                <label>NIP / NIM / NIK</label>
-                                <input
-                                  type="text"
-                                  placeholder="Nomor identitas"
-                                  value={ang.nomor_identitas}
-                                  onChange={(e) => updateAnggotaTim(idx, 'nomor_identitas', e.target.value)}
-                                />
-                              </div>
-                            </div>
+                          <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1.5fr 1fr auto', gap: '8px', marginTop: '8px', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              required
+                              placeholder={`Nama & Gelar Penulis ke-${idx + 2}`}
+                              value={ang.nama_anggota}
+                              onChange={(e) => updateAnggotaTim(idx, 'nama_anggota', e.target.value)}
+                            />
+                            <select
+                              value={ang.id_jurusan}
+                              onChange={(e) => updateAnggotaTim(idx, 'id_jurusan', Number(e.target.value))}
+                            >
+                              {(JURUSAN_LIST || []).map((j) => (
+                                <option key={j.id} value={j.id}>{j.nama}</option>
+                              ))}
+                            </select>
+                            <input
+                              type="text"
+                              placeholder="NIDN/NIM"
+                              value={ang.nomor_identitas}
+                              onChange={(e) => updateAnggotaTim(idx, 'nomor_identitas', e.target.value)}
+                            />
+                            <button type="button" className="btn-action-warn" onClick={() => removeAnggotaTim(idx)}>
+                              Hapus
+                            </button>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
 
-                  {/* SEKSI 4: UNGGAH FILE NASKAH */}
+                  {/* SEKSI 3: UNGGAH BERKAS NASKAH */}
                   <div className="form-section">
-                    <h3 className="fs-title">4. Berkas Naskah Mentah</h3>
-                    <label className="file-upload-box">
+                    <h3 className="fs-title">3. Unggah Berkas Naskah Mentah</h3>
+                    <div className="form-group">
+                      <label>File Naskah (.docx atau .pdf, maks. 25 MB) *</label>
                       <input
                         type="file"
-                        accept=".docx,.pdf,.doc"
-                        onChange={(e) => setNaskahFile(e.target.files[0] || null)}
+                        accept=".doc,.docx,.pdf"
+                        required
+                        onChange={(e) => setNaskahFile(e.target.files?.[0] || null)}
                       />
-                      <div className="fub-icon">
-                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
-                      </div>
-                      <b>Pilih Berkas Naskah Lengkap</b>
-                      <span>Format .docx atau .pdf (Maks. 50 MB)</span>
-                      {naskahFile && <div className="fub-file">Terpilih: {naskahFile.name}</div>}
-                    </label>
-
-                    <div className="form-agreement">
-                      <label className="checkbox-label">
-                        <input type="checkbox" required />
-                        <span>Naskah adalah karya orisinal, bebas plagiasi, dan belum pernah diterbitkan di penerbit manapun.</span>
-                      </label>
-                      <label className="checkbox-label">
-                        <input type="checkbox" required />
-                        <span>Saya menyetujui proses skrining otomatis AI, penandatanganan MoU resmi, dan alur peninjauan PNB Press.</span>
-                      </label>
+                      {naskahFile && (
+                        <small style={{ display: 'block', marginTop: '6px', color: '#059669' }}>
+                          Berkas terpilih: <b>{naskahFile.name}</b> ({(naskahFile.size / 1024 / 1024).toFixed(2)} MB)
+                        </small>
+                      )}
                     </div>
                   </div>
 
-                  {/* SUBMIT BUTTON */}
-                  <div className="form-actions">
-                    <button type="button" className="btn-sec" onClick={() => go('naskah')}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '16px' }}>
+                    <button type="button" className="btn-sec" onClick={() => go('dashboard')}>
                       Batal
                     </button>
-                    <button type="submit" className="btn-pri submit-btn" disabled={isSubmitting}>
-                      {isSubmitting ? 'Memproses Naskah...' : 'Ajukan Naskah & Jalankan Evaluasi AI'}
+                    <button type="submit" className="btn-pri" disabled={isSubmitting}>
+                      {isSubmitting ? 'Memproses & Mengevaluasi AI...' : 'Ajukan Naskah Sekarang'}
                     </button>
                   </div>
                 </form>
@@ -914,892 +997,471 @@ export default function AuthorPortal() {
           )}
 
           {/* TAB 4: DOKUMEN MOU */}
-          {activeTab === 'mou' && (() => {
-            const countDownloadReady = manuscripts.filter((m) => m.file_mou_admin).length;
-            const countNeedUpload = manuscripts.filter(
-              (m) => !m.file_mou_ttd && (m.file_mou_admin || m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS)
-            ).length;
-            const countCompleted = manuscripts.filter((m) => m.file_mou_ttd).length;
-
-            const mouFilteredList = manuscripts.filter((m) => {
-              if (mouFilter === 'download') return Boolean(m.file_mou_admin);
-              if (mouFilter === 'upload') return !m.file_mou_ttd && (Boolean(m.file_mou_admin) || m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS);
-              if (mouFilter === 'done') return Boolean(m.file_mou_ttd);
-              return true;
-            });
-
-            return (
-              <div className="tab-pane">
-                <div className="panel-hd-action">
-                  <div>
-                    <h2>Dokumen Perjanjian Kerjasama (MoU)</h2>
-                    <p>Kelola dokumen MoU dalam 3 bagian terstruktur: informasi naskah, unduh draf resmi dari Admin PNB Press, dan unggah kembali dokumen bertanda tangan (basah / TTE).</p>
-                  </div>
-                </div>
-
-                {/* 3 BAGIAN CARD RINGKASAN & NAVIGASI FILTER */}
-                <div className="mou-summary-grid">
-                  <div
-                    className={`mou-step-card ${mouFilter === 'download' ? 'active' : ''}`}
-                    onClick={() => setMouFilter(mouFilter === 'download' ? 'all' : 'download')}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === 'Enter' && setMouFilter(mouFilter === 'download' ? 'all' : 'download')}
-                  >
-                    <div className="msc-icon blue">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="7 10 12 15 17 10" />
-                        <line x1="12" y1="15" x2="12" y2="3" />
-                      </svg>
-                    </div>
-                    <div className="msc-body">
-                      <span className="msc-tag">Bagian 1 · Download MoU</span>
-                      <b>{countDownloadReady} Draf Tersedia</b>
-                      <small>Unduh draf MoU resmi dari Admin PNB Press</small>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`mou-step-card ${mouFilter === 'upload' ? 'active' : ''}`}
-                    onClick={() => setMouFilter(mouFilter === 'upload' ? 'all' : 'upload')}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === 'Enter' && setMouFilter(mouFilter === 'upload' ? 'all' : 'upload')}
-                  >
-                    <div className="msc-icon amber">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                        <polyline points="17 8 12 3 7 8" />
-                        <line x1="12" y1="3" x2="12" y2="15" />
-                      </svg>
-                    </div>
-                    <div className="msc-body">
-                      <span className="msc-tag">Bagian 2 · Upload MoU</span>
-                      <b>{countNeedUpload} Perlu Diunggah</b>
-                      <small>Unggah file PDF MoU yang sudah ditandatangani</small>
-                    </div>
-                  </div>
-
-                  <div
-                    className={`mou-step-card ${mouFilter === 'done' ? 'active' : ''}`}
-                    onClick={() => setMouFilter(mouFilter === 'done' ? 'all' : 'done')}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => e.key === 'Enter' && setMouFilter(mouFilter === 'done' ? 'all' : 'done')}
-                  >
-                    <div className="msc-icon green">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                        <polyline points="22 4 12 14.01 9 11.01" />
-                      </svg>
-                    </div>
-                    <div className="msc-body">
-                      <span className="msc-tag">Bagian 3 · Status Selesai</span>
-                      <b>{countCompleted} MoU Lengkap</b>
-                      <small>MoU bertanda tangan telah diterima sistem</small>
-                    </div>
-                  </div>
-                </div>
-
-                {/* FILTER CHIPS */}
-                <div className="filter-chips-bar" style={{ marginBottom: '18px' }}>
-                  <span className="fc-label">Tampilkan:</span>
-                  {[
-                    { id: 'all', label: `Semua (${manuscripts.length})` },
-                    { id: 'download', label: `Siap Download (${countDownloadReady})` },
-                    { id: 'upload', label: `Perlu Upload (${countNeedUpload})` },
-                    { id: 'done', label: `Selesai (${countCompleted})` }
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      className={`chip-btn ${mouFilter === tab.id ? 'active' : ''}`}
-                      onClick={() => setMouFilter(tab.id)}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* DAFTAR CARD MOU (DIBAGI 3 BAGIAN PER CARD) */}
-                <div className="mou-cards-list">
-                  {mouFilteredList.length > 0 ? (
-                    mouFilteredList.map((m) => (
-                      <div className="mou-card" key={m.id}>
-                        {/* BAGIAN 1: INFORMASI NASKAH */}
-                        <div className="mou-part-info">
-                          <div className="mpi-tags">
-                            <span className="ref-tag">{m.kode_referensi}</span>
-                            <span className="dept-tag">{getJurusanNama(m.id_jurusan)}</span>
-                            <span className="tbl-cat">{m.kategori_buku}</span>
-                          </div>
-                          <h4>{m.judul}</h4>
-                          <div className="mpi-meta">
-                            <span>Penulis: <b>{m.nama_penulis_utama}</b></span>
-                          </div>
-                          <div className="mpi-status">
-                            <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>{m.status}</span>
-                          </div>
-                        </div>
-
-                        {/* BAGIAN 2: DOWNLOAD MOU */}
-                        <div className="mou-part-box">
-                          <div className="mpb-header">
-                            <span className="mpb-step">1</span>
-                            <span className="mpb-title">Download MoU</span>
-                          </div>
-                          <div className="mpb-content">
-                            {m.file_mou_admin ? (
-                              <>
-                                <div className="mpb-file">
-                                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                    <polyline points="14 2 14 8 20 8" />
-                                  </svg>
-                                  <span title={m.file_mou_admin}>{m.file_mou_admin}</span>
-                                </div>
-                                <button
-                                  type="button"
-                                  className="btn-mou-dl"
-                                  onClick={() => showToast(`Mengunduh draf ${m.file_mou_admin}...`)}
-                                >
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                    <polyline points="7 10 12 15 17 10" />
-                                    <line x1="12" y1="15" x2="12" y2="3" />
-                                  </svg>
-                                  Unduh MoU Admin
-                                </button>
-                              </>
-                            ) : (
-                              <div className="mpb-waiting">
-                                <b>Belum Tersedia</b>
-                                <small>Menunggu Admin PNB Press mengunggah draf MoU resmi.</small>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* BAGIAN 3: UPLOAD MOU */}
-                        <div className="mou-part-box">
-                          <div className="mpb-header">
-                            <span className="mpb-step">2</span>
-                            <span className="mpb-title">Upload MoU TTD</span>
-                          </div>
-                          <div className="mpb-content">
-                            {m.file_mou_ttd ? (
-                              <div className="mpb-done">
-                                <span className="mpb-done-badge">
-                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
-                                    <polyline points="20 6 9 17 4 12" />
-                                  </svg>
-                                  Sudah Diunggah
-                                </span>
-                                <div className="mpb-file done" title={m.file_mou_ttd}>
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#15803d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                                    <polyline points="14 2 14 8 20 8" />
-                                  </svg>
-                                  <span>{m.file_mou_ttd}</span>
-                                </div>
-                              </div>
-                            ) : m.file_mou_admin || m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS ? (
-                              <>
-                                <small className="mpb-hint">Tandatangani draf (basah / TTE) lalu unggah PDF.</small>
-                                <button
-                                  type="button"
-                                  className="btn-mou-ul"
-                                  onClick={() => {
-                                    setActiveDetailNaskah(m);
-                                    setSelectedMouFile(null);
-                                    setMouUploadModalOpen(true);
-                                  }}
-                                >
-                                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                    <polyline points="17 8 12 3 7 8" />
-                                    <line x1="12" y1="3" x2="12" y2="15" />
-                                  </svg>
-                                  Unggah MoU TTD
-                                </button>
-                              </>
-                            ) : (
-                              <div className="mpb-waiting">
-                                <b>Belum Tahap Upload</b>
-                                <small>Dapat diunggah setelah draf MoU dari Admin tersedia.</small>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="mou-empty-card">
-                      <p>Tidak ada naskah pada kategori MoU ini.</p>
-                      <button type="button" className="btn-tbl" onClick={() => setMouFilter('all')}>
-                        Tampilkan Semua Naskah
-                      </button>
-                    </div>
-                  )}
+          {activeTab === 'mou' && (
+            <div className="tab-pane">
+              <div className="panel-hd-action">
+                <div>
+                  <h2>Manajemen Dokumen Perjanjian (MoU)</h2>
+                  <p>Unduh draf perjanjian penerbitan dari Admin PNB Press dan unggah kembali versi bertanda tangan.</p>
                 </div>
               </div>
-            );
-          })()}
+
+              <div className="filter-chips-bar">
+                <button className={`chip-btn ${mouFilter === 'all' ? 'active' : ''}`} onClick={() => setMouFilter('all')}>
+                  Semua ({authorManuscripts.length})
+                </button>
+                <button className={`chip-btn ${mouFilter === 'upload' ? 'active' : ''}`} onClick={() => setMouFilter('upload')}>
+                  Perlu Tanda Tangan
+                </button>
+                <button className={`chip-btn ${mouFilter === 'done' ? 'active' : ''}`} onClick={() => setMouFilter('done')}>
+                  MoU Selesai Diunggah
+                </button>
+              </div>
+
+              <div className="manuscripts-grid">
+                {mouManuscripts.length === 0 ? (
+                  <div className="empty-box">
+                    <p>Belum ada dokumen MoU yang tersedia pada tahap ini.</p>
+                  </div>
+                ) : (
+                  mouManuscripts.map((m) => (
+                    <div className="manu-card" key={m.id}>
+                      <div className="mc-head">
+                        <span className="ref-tag">{m.kode_referensi}</span>
+                        <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>{m.status}</span>
+                      </div>
+                      <h3 className="mc-title">{m.judul}</h3>
+                      <p className="mc-desc">
+                        Template Admin: <b>{m.file_mou_admin || 'Menunggu unggahan Admin'}</b> ·
+                        MoU Penulis: <b>{m.file_mou_ttd || 'Belum diunggah'}</b>
+                      </p>
+                      <div className="mc-footer">
+                        <div className="action-row">
+                          {m.file_mou_admin && (
+                            <button
+                              className="btn-action-pri"
+                              onClick={() => handleOpenPrivateDoc('mou_admin', m.file_mou_admin, m.id, 'Template MoU')}
+                            >
+                              ⬇ Unduh Template MoU
+                            </button>
+                          )}
+                          {m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS && (
+                            <button
+                              className="btn-action-suc"
+                              onClick={() => {
+                                setActiveDetailNaskah(m);
+                                setSelectedMouFile(null);
+                                setMouUploadModalOpen(true);
+                              }}
+                            >
+                              ⬆ Unggah MoU Bertanda Tangan
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
 
           {/* TAB 5: TINJAUAN DRAFT */}
           {activeTab === 'draft' && (
             <div className="tab-pane">
               <div className="panel-hd-action">
                 <div>
-                  <h2>Tinjauan Draft Layout &amp; Cover Buku</h2>
-                  <p>Periksa pratinjau draft yang telah disiapkan oleh tim produksi PNB Press. Anda dapat mengajukan catatan revisi atau menyetujui (ACC).</p>
+                  <h2>Tinjauan Draft Layout & Desain Cover</h2>
+                  <p>Periksa hasil tata letak dan desain sampul dari tim produksi sebelum memberikan persetujuan (ACC).</p>
                 </div>
               </div>
 
-              <div className="drafts-container">
-                {manuscripts.filter((m) => m.file_draft_layout || m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS || m.status === STATUS_NASKAH.REVISI_DRAFT).map((m) => (
-                  <div className="draft-review-card" key={m.id}>
-                    <div className="drc-head">
-                      <div>
-                        <span className="ref-tag">{m.kode_referensi}</span>
-                        <h3>{m.judul}</h3>
-                      </div>
-                      <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>{m.status}</span>
-                    </div>
-
-                    <div className="drc-preview-row">
-                      <div className="preview-box">
-                        <div className="pv-header">Draft Layout Interior</div>
-                        <div className="pv-body">
-                          <p><b>Berkas:</b> {m.file_draft_layout || 'Draft_Layout_v1.pdf'}</p>
-                          <small>Ukuran B5, Font Times New Roman 11pt, Margin Mirror</small>
-                          <button
-                            type="button"
-                            className="btn-tbl"
-                            onClick={() =>
-                              setPreviewDraftModal({
-                                type: 'layout',
-                                fileName: m.file_draft_layout || 'Draft_Layout_v1.pdf',
-                                manuscript: m
-                              })
-                            }
-                          >
-                            Pratinjau PDF
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="preview-box">
-                        <div className="pv-header">Draft Desain Sampul (Cover)</div>
-                        <div className="pv-body">
-                          <p><b>Berkas:</b> {m.file_draft_cover || 'Draft_Cover_Mockup.jpg'}</p>
-                          <small>Softcover Doff, Finishing Spot UV, Barcode Placeholder</small>
-                          <button
-                            type="button"
-                            className="btn-tbl"
-                            onClick={() =>
-                              setPreviewDraftModal({
-                                type: 'cover',
-                                fileName: m.file_draft_cover || 'Draft_Cover_Mockup.jpg',
-                                manuscript: m
-                              })
-                            }
-                          >
-                            Pratinjau Cover
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Revision History */}
-                    {m.revisi_naskah?.length > 0 && (
-                      <div className="revision-history-box">
-                        <b>Riwayat Catatan Revisi:</b>
-                        <ul>
-                          {m.revisi_naskah.map((r, i) => (
-                            <li key={i}>
-                              <span>Revisi #{r.revisi_ke}:</span> {r.catatan_revisi}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS && (
-                      <div className="drc-actions">
-                        <button
-                          className="btn-action-warn"
-                          onClick={() => {
-                            setActiveDetailNaskah(m);
-                            setRevisiModalOpen(true);
-                          }}
-                        >
-                          Ajukan Catatan Revisi
-                        </button>
-                        <button
-                          className="btn-action-suc"
-                          onClick={() => accDraft(m.id)}
-                        >
-                          ACC (Setujui Draft &amp; Lanjut Administrasi)
-                        </button>
-                      </div>
-                    )}
+              <div className="manuscripts-grid">
+                {draftManuscripts.length === 0 ? (
+                  <div className="empty-box">
+                    <p>Belum ada draft layout atau cover yang siap ditinjau saat ini.</p>
                   </div>
-                ))}
+                ) : (
+                  draftManuscripts.map((m) => (
+                    <div className="manu-card" key={m.id}>
+                      <div className="mc-head">
+                        <span className="ref-tag">{m.kode_referensi}</span>
+                        <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>{m.status}</span>
+                      </div>
+                      <h3 className="mc-title">{m.judul}</h3>
+                      <p className="mc-desc">
+                        Draft Layout: <b>{m.file_draft_layout || '-'}</b> · Draft Cover: <b>{m.file_draft_cover || '-'}</b>
+                      </p>
+                      <div className="mc-footer">
+                        <div className="action-row">
+                          <button className="btn-action-pri" onClick={() => setPreviewDraftModal(m)}>
+                            Pratinjau Draft
+                          </button>
+                          {m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS && (
+                            <>
+                              <button
+                                className="btn-action-warn"
+                                onClick={() => {
+                                  setActiveDetailNaskah(m);
+                                  setCatatanRevisiText('');
+                                  setRevisiModalOpen(true);
+                                }}
+                              >
+                                Ajukan Revisi
+                              </button>
+                              <button className="btn-action-suc" onClick={() => accDraft(m.id)}>
+                                ACC (Setujui Draft)
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 6: ADMINISTRASI & PEMBAYARAN */}
+          {/* TAB 6: ADMINISTRASI & BAYAR */}
           {activeTab === 'pembayaran' && (
             <div className="tab-pane">
               <div className="panel-hd-action">
                 <div>
-                  <h2>Validasi Biaya Administrasi Penerbitan</h2>
-                  <p>Lakukan pembayaran biaya administrasi penerbitan buku setelah draft disetujui (ACC).</p>
+                  <h2>Administrasi & Pembayaran Penerbitan</h2>
+                  <p>Unggah bukti transfer biaya administrasi penerbitan setelah menyetujui (ACC) draft akhir.</p>
                 </div>
               </div>
 
-              <div className="payment-guide-box">
-                <h4>Informasi Rekening Resmi Penerbitan PNB Press:</h4>
-                <div className="bank-info-grid">
-                  <div><b>Bank Tujuan:</b> Bank BPD Bali / BNI Cabang Jimbaran</div>
-                  <div><b>Nomor Rekening:</b> 012-02-04-12345-6 (RPL 037 PNB DIPA BLU)</div>
-                  <div><b>Nama Penerima:</b> BPN 037 Politeknik Negeri Bali</div>
-                  <div><b>Biaya Administrasi:</b> Rp 1.500.000 (Paket Penerbitan Vokasi Standar)</div>
-                </div>
+              <div className="panel-box" style={{ marginBottom: '18px' }}>
+                <h4>Informasi Rekening Resmi PNB Press</h4>
+                <p style={{ marginTop: '6px', color: '#475569' }}>
+                  Bank BNI Virtual Account / Rekening Penerimaan PNBP Politeknik Negeri Bali · Cantumkan <b>Kode Referensi Naskah</b> pada berita transfer.
+                </p>
               </div>
 
-              <div className="payment-manuscripts-list">
-                {manuscripts.map((m) => (
-                  <div className="pm-card" key={m.id}>
-                    <div>
-                      <span className="ref-tag">{m.kode_referensi}</span>
-                      <h4>{m.judul}</h4>
-                      <p>Status: <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>{m.status}</span></p>
-                    </div>
-
-                    <div>
-                      {m.file_bukti_bayar ? (
-                        <div className="p-success-badge">
-                          <span>✓ Bukti Diunggah: {m.file_bukti_bayar}</span>
-                          <small>Menunggu verifikasi Admin PNB</small>
-                        </div>
-                      ) : m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI ? (
-                        <button
-                          className="btn-action-suc"
-                          onClick={() => {
-                            setActiveDetailNaskah(m);
-                            setPaymentModalOpen(true);
-                          }}
-                        >
-                          ⬆ Unggah Bukti Transfer
-                        </button>
-                      ) : (
-                        <span className="muted-text">Belum tahap pembayaran</span>
-                      )}
-                    </div>
+              <div className="manuscripts-grid">
+                {paymentManuscripts.length === 0 ? (
+                  <div className="empty-box">
+                    <p>Belum ada tagihan administrasi aktif. Tahap ini terbuka setelah draft disetujui (ACC).</p>
                   </div>
-                ))}
+                ) : (
+                  paymentManuscripts.map((m) => (
+                    <div className="manu-card" key={m.id}>
+                      <div className="mc-head">
+                        <span className="ref-tag">{m.kode_referensi}</span>
+                        <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>{m.status}</span>
+                      </div>
+                      <h3 className="mc-title">{m.judul}</h3>
+                      <p className="mc-desc">
+                        Bukti Transfer: <b>{m.file_bukti_bayar || 'Belum diunggah'}</b>
+                      </p>
+                      <div className="mc-footer">
+                        {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && (
+                          <button
+                            className="btn-action-suc"
+                            onClick={() => {
+                              setActiveDetailNaskah(m);
+                              setSelectedPaymentFile(null);
+                              setPaymentModalOpen(true);
+                            }}
+                          >
+                            {m.file_bukti_bayar ? 'Perbarui Bukti Pembayaran' : 'Unggah Bukti Bayar'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 7: BUKU TERBIT & KATALOG */}
+          {/* TAB 7: BUKU TERBIT */}
           {activeTab === 'katalog' && (
             <div className="tab-pane">
               <div className="panel-hd-action">
                 <div>
-                  <h2>Buku Terbit Resmi Ber-ISBN</h2>
-                  <p>Daftar buku karya Anda yang telah selesai terbit dan tayang di Katalog Publik PNB Press.</p>
+                  <h2>Koleksi Buku Terbit & Ber-ISBN</h2>
+                  <p>Daftar buku karya Anda yang telah terbit dan tayang pada Katalog Digital PNB Press.</p>
                 </div>
-                <button className="btn-sec" onClick={() => setViewPublicLanding(true)}>
+                <button className="btn-pri" onClick={() => setViewPublicLanding(true)}>
                   Buka Katalog Publik ↗
                 </button>
               </div>
 
-              <div className="published-books-grid">
-                {manuscripts.filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published).map((m) => (
-                  <div className="pub-book-card" key={m.id}>
-                    <img
-                      src={m.file_cover_final || 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=400'}
-                      alt={m.judul}
-                      className="pbc-cover"
-                    />
-                    <div className="pbc-info">
-                      <span className="pbc-cat">{m.kategori_buku}</span>
-                      <h4 className="pbc-title">{m.judul}</h4>
-                      <p className="pbc-author">Oleh: {m.nama_penulis_utama}</p>
-                      <div className="pbc-meta">
-                        <span>ISBN: <b>{m.isbn || 'Proses Perpusnas'}</b></span>
-                        <span>Harga: <b>Rp {(m.harga || 85000).toLocaleString('id-ID')}</b></span>
-                      </div>
-                      <a
-                        href={`https://wa.me/6281234567890?text=Halo%20PNB%20Press%2C%20saya%20tertarik%20membeli%20buku%20%22${encodeURIComponent(m.judul)}%22%20dengan%20Kode%20Referensi%20${m.kode_referensi}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn-wa-buy"
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
-                      >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                          <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/>
-                        </svg>
-                        Beli via WA
-                      </a>
-                    </div>
+              <div className="manuscripts-grid">
+                {publishedManuscripts.length === 0 ? (
+                  <div className="empty-box">
+                    <p>Belum ada buku yang selesai diterbitkan pada akun Anda.</p>
                   </div>
-                ))}
+                ) : (
+                  publishedManuscripts.map((m) => (
+                    <div className="manu-card" key={m.id}>
+                      <div className="mc-head">
+                        <span className="ref-tag">{m.kode_referensi}</span>
+                        <span className="isbn-badge">ISBN: {m.isbn || 'Proses Perpusnas'}</span>
+                      </div>
+                      <h3 className="mc-title">{m.judul}</h3>
+                      <p className="mc-desc">{m.sinopsis || m.deskripsi}</p>
+                      <div className="mc-footer">
+                        <button className="btn-action-pri" onClick={() => setViewPublicLanding(true)}>
+                          Lihat di Katalog Publik ↗
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 8: BANTUAN */}
+          {/* TAB 8: PANDUAN & FAQ */}
           {activeTab === 'bantuan' && (
             <div className="tab-pane">
-              <div className="faq-container">
-                <h2>Panduan &amp; FAQ Penerbitan PNB Press</h2>
-                <div className="faq-item">
-                  <h4>1. Bagaimana alur 8 status penerbitan buku di PNB Press?</h4>
-                  <p>
-                    Alur dimulai dari: (1) Menunggu Pengecekan Awal oleh AI &amp; Admin, (2) Penandatanganan MoU Penulis, (3) Antrean Review &amp; Produksi Tim Penerbitan PNB Press, (4) Menunggu Feedback Draft Cover &amp; Layout, (5) Revisi Draft (jika ada catatan), (6) Menunggu Pembayaran Administrasi setelah di-ACC, (7) Proses Pengajuan ISBN Perpusnas &amp; Tayang Katalog, hingga (8) Selesai / Siap Terbit.
-                  </p>
-                </div>
-                <div className="faq-item">
-                  <h4>2. Apakah penulis pendamping (co-author) harus punya akun di web PNB Press?</h4>
-                  <p>
-                    Tidak. Sesuai PRD PNB Press, penulis utama dapat menambahkan anggota tim langsung melalui form dinamis kepenulisan tim dengan mengisi Nama, Jurusan, Kategori, dan NIP/NIM tanpa mewajibkan anggota mendaftar akun.
-                  </p>
-                </div>
-                <div className="faq-item">
-                  <h4>3. Bagaimana cara kerja modul skrining awal AI?</h4>
-                  <p>
-                    Modul AI memproses berkas secara otomatis menggunakan NLP lokal untuk mengekstrak jumlah halaman, memeriksa 6 komponen standar buku (Halaman Judul, Kata Pengantar, Daftar Isi, Bab Utama, Daftar Pustaka, Profil Penulis), mendeteksi kemiripan internal dengan TF-IDF, serta menghitung Skor Kelayakan Akhir menggunakan Logika Fuzzy Sugeno Orde Nol.
-                  </p>
-                </div>
+              <div className="panel-box">
+                <h2>Panduan 8 Tahapan Penerbitan PNB Press</h2>
+                <p style={{ marginBottom: '16px', color: '#475569' }}>
+                  Setiap naskah yang diajukan melalui Author Portal diproses secara transparan mengikuti alur berikut:
+                </p>
+                <ol style={{ paddingLeft: '20px', lineHeight: '1.8', color: '#1e293b' }}>
+                  <li><b>Menunggu Pengecekan Awal:</b> Sistem AI memeriksa struktur bab, jumlah halaman, dan tingkat kemiripan naskah sebelum diverifikasi Admin PNB Press.</li>
+                  <li><b>Menunggu MoU Penulis:</b> Admin mengunggah draf surat perjanjian (MoU); Penulis mengunduh, menandatangani, dan mengunggah kembali.</li>
+                  <li><b>MoU Diterima, Menunggu Review:</b> Naskah masuk antrean penyuntingan, tata letak (layout), dan desain sampul oleh tim produksi.</li>
+                  <li><b>Menunggu Feedback Penulis:</b> Penulis meninjau pratinjau draft layout & cover untuk memberikan ACC atau catatan revisi.</li>
+                  <li><b>Revisi Draft:</b> Tim produksi memperbaiki draft berdasarkan catatan revisi Penulis.</li>
+                  <li><b>Menunggu Pembayaran Administrasi:</b> Setelah ACC draft, Penulis mengunggah bukti transfer biaya administrasi penerbitan.</li>
+                  <li><b>Proses Pengajuan ISBN:</b> Admin memvalidasi pembayaran dan mengajukan nomor ISBN resmi ke Perpusnas RI.</li>
+                  <li><b>Selesai / Siap Terbit:</b> Nomor ISBN terbit dan buku dipublikasikan secara resmi di Katalog Digital PNB Press.</li>
+                </ol>
               </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* MODAL SIMULASI AI SCREENING (FR-04) */}
+      {/* MODAL 1: PROSES AI SUBMIT NASKAH */}
       {aiProcessingModal && (
-        <div className="modal-overlay">
-          <div className="modal-card ai-modal">
-            <div className="ai-spinner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1e3a8a" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'spin 1.5s linear infinite' }}><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/></svg>
-            </div>
-            <h3>Pengecekan Naskah Berbasis AI Sedang Berjalan</h3>
-            <p className="ai-step-text">{aiProcessingModal.text}</p>
-            <div className="ai-progress-bar">
-              <div
-                className="ai-progress-fill"
-                style={{ width: `${(aiProcessingModal.step / 3) * 100}%` }}
-              />
-            </div>
-            <small>Memproses NLP Lokal &amp; Inferensi Logika Fuzzy Sugeno Orde Nol...</small>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200 }}>
+          <div style={{ background: '#fff', padding: '28px', borderRadius: '14px', maxWidth: '420px', width: '90%', textAlign: 'center' }}>
+            <h3 style={{ marginBottom: '10px' }}>Memproses Pengajuan Naskah</h3>
+            <p style={{ color: '#475569', fontSize: '14px' }}>{aiProcessingModal.text}</p>
           </div>
         </div>
       )}
 
-      {/* MODAL DETAIL NASKAH & AUDIT LOG */}
-      {activeDetailNaskah && !revisiModalOpen && !mouUploadModalOpen && !paymentModalOpen && (
-        <div className="modal-overlay" onClick={(e) => { if (e.target.classList.contains('modal-overlay')) setActiveDetailNaskah(null); }}>
-          <div className="modal-card detail-modal">
-            <div className="modal-hd">
+      {/* MODAL 2: DETAIL NASKAH & AUDIT LOG */}
+      {activeDetailNaskah && !mouUploadModalOpen && !revisiModalOpen && !paymentModalOpen && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '16px' }}
+          onClick={() => setActiveDetailNaskah(null)}
+        >
+          <div
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '680px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
               <div>
                 <span className="ref-tag">{activeDetailNaskah.kode_referensi}</span>
-                <h3>{activeDetailNaskah.judul}</h3>
+                <h3 style={{ marginTop: '8px' }}>{activeDetailNaskah.judul}</h3>
               </div>
               <button className="c-btn" onClick={() => setActiveDetailNaskah(null)}>✕</button>
             </div>
 
-            <div className="modal-scroll">
-              <div className="det-section">
-                <b>Status Saat Ini:</b>
-                <span className={`status-pill ${getStatusBadgeClass(activeDetailNaskah.status)}`}>
-                  {activeDetailNaskah.status}
-                </span>
-              </div>
+            <p style={{ marginTop: '10px', color: '#475569', fontSize: '14px' }}>{activeDetailNaskah.deskripsi}</p>
 
-              {/* AI Details */}
-              <div className="det-section">
-                <h4>Hasil Skrining AI Cek Naskah:</h4>
-                <div className="ai-detail-box">
-                  <p><b>Skor Kelayakan Fuzzy Sugeno:</b> {activeDetailNaskah.ai_skor_fuzzy || 90} / 100</p>
-                  <p><b>Kelengkapan Struktur Buku:</b> {activeDetailNaskah.ai_skor_struktur || 100}%</p>
-                  <p><b>Kemiripan Similarity:</b> {activeDetailNaskah.ai_skor_kemiripan || 12.5}%</p>
-                  <p><b>Jumlah Halaman:</b> {activeDetailNaskah.ai_jumlah_halaman || 148} Halaman</p>
-                  <p className="ai-note"><b>Catatan AI:</b> {activeDetailNaskah.ai_catatan || 'Naskah memenuhi standar kelayakan PNB Press.'}</p>
-                </div>
+            {activeDetailNaskah.ai_catatan && (
+              <div style={{ marginTop: '14px', padding: '12px', background: '#eff6ff', borderRadius: '8px', fontSize: '13px', color: '#1e3a8a' }}>
+                <b>Catatan Evaluasi AI:</b> {activeDetailNaskah.ai_catatan}
               </div>
+            )}
 
-              {/* Catatan Admin PNB bila ada revisi awal */}
-              {activeDetailNaskah.catatan_penolakan && (
-                <div className="det-section">
-                  <h4>Catatan Revisi Berkas Awal (Admin PNB):</h4>
-                  <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', padding: '10px 12px', borderRadius: '8px', fontSize: '12.5px' }}>
-                    {activeDetailNaskah.catatan_penolakan}
+            {activeDetailNaskah.catatan_penolakan && (
+              <div style={{ marginTop: '12px', padding: '12px', background: '#fef2f2', borderRadius: '8px', fontSize: '13px', color: '#991b1b' }}>
+                <b>Catatan Perbaikan Admin:</b> {activeDetailNaskah.catatan_penolakan}
+              </div>
+            )}
+
+            <h4 style={{ marginTop: '18px', marginBottom: '10px' }}>Riwayat Perubahan Status (Audit Log)</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {(activeDetailNaskah.riwayat_status_naskah || []).length === 0 ? (
+                <small style={{ color: '#64748b' }}>Status saat ini: {activeDetailNaskah.status}</small>
+              ) : (
+                activeDetailNaskah.riwayat_status_naskah.map((log, idx) => (
+                  <div key={idx} style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: '8px', borderLeft: '3px solid #1e3a8a', fontSize: '13px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <b>{log.status_baru}</b>
+                      <small style={{ color: '#64748b' }}>{log.waktu || log.created_at || ''}</small>
+                    </div>
+                    <div style={{ color: '#334155', marginTop: '4px' }}>{log.keterangan}</div>
+                    {log.diubah_oleh && <small style={{ color: '#64748b' }}>Oleh: {log.diubah_oleh}</small>}
                   </div>
-                </div>
+                ))
               )}
-
-              {/* Audit Log (Section 5.3: riwayat_status_naskah) */}
-              <div className="det-section">
-                <h4>Audit Log Riwayat Perubahan Status (State Machine):</h4>
-                <ul className="audit-timeline">
-                  {(activeDetailNaskah.riwayat_status_naskah || []).map((log, idx) => (
-                    <li key={idx} className="atl-item">
-                      <div className="atl-badge">{idx + 1}</div>
-                      <div className="atl-content">
-                        <b>{log.status_baru}</b>
-                        <small>
-                          {log.waktu} · Diubah oleh:{' '}
-                          {/mitra|deepublish/i.test(log.diubah_oleh || '') ? 'Tim Produksi PNB Press' : log.diubah_oleh}
-                        </small>
-                        <p>{log.keterangan}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            <div className="modal-ft">
-              <button className="btn-sec" onClick={() => setActiveDetailNaskah(null)}>Tutup</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL AJUKAN REVISI (FR-09) */}
-      {revisiModalOpen && activeDetailNaskah && (
-        <div
-          className="modal-overlay"
-          onClick={(e) => {
-            if (e.target.classList.contains('modal-overlay')) {
-              setRevisiModalOpen(false);
-              setActiveDetailNaskah(null);
-            }
-          }}
-        >
-          <div className="modal-card">
-            <div className="modal-hd">
-              <h3>Ajukan Catatan Perbaikan Draft</h3>
-              <button
-                type="button"
-                className="c-btn"
-                onClick={() => {
-                  setRevisiModalOpen(false);
-                  setActiveDetailNaskah(null);
-                }}
-              >
-                ✕
-              </button>
-            </div>
-            <div className="modal-body">
-              <p style={{ marginBottom: '12px' }}>
-                Tuliskan bagian-bagian layout atau sampul yang perlu diperbaiki oleh tim produksi.
-                Draft perbaikan akan menimpa versi sebelumnya untuk efisiensi penyimpanan.
-              </p>
-              <textarea
-                rows={5}
-                required
-                placeholder="Contoh: Mohon perbaiki penomoran halaman pada Bab 2 dan tata letak gambar diagram di halaman 35..."
-                value={catatanRevisiText}
-                onChange={(e) => setCatatanRevisiText(e.target.value)}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
-              />
-            </div>
-            <div className="modal-ft">
-              <button
-                type="button"
-                className="btn-sec"
-                onClick={() => {
-                  setRevisiModalOpen(false);
-                  setActiveDetailNaskah(null);
-                }}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="btn-pri"
-                onClick={() => {
-                  if (!catatanRevisiText.trim()) {
-                    showToast('Harap isi catatan revisi.');
-                    return;
-                  }
-                  submitRevisionNotes(activeDetailNaskah.id, catatanRevisiText);
-                  setRevisiModalOpen(false);
-                  setActiveDetailNaskah(null);
-                  setCatatanRevisiText('');
-                }}
-              >
-                Kirim Catatan Revisi
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL UNGGAH MOU (FR-06) */}
+      {/* MODAL 3: UNGGAH MOU BERTANDA TANGAN */}
       {mouUploadModalOpen && activeDetailNaskah && (
         <div
-          className="modal-overlay"
-          onClick={(e) => {
-            if (e.target.classList.contains('modal-overlay')) {
-              setMouUploadModalOpen(false);
-              setActiveDetailNaskah(null);
-              setSelectedMouFile(null);
-            }
-          }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          onClick={() => setMouUploadModalOpen(false)}
         >
-          <div className="modal-card">
-            <div className="modal-hd">
-              <div>
-                <span className="ref-tag" style={{ marginBottom: '4px', display: 'inline-block' }}>{activeDetailNaskah.kode_referensi}</span>
-                <h3>Unggah Dokumen MoU Bertanda Tangan</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMouUploadModalOpen(false);
-                  setActiveDetailNaskah(null);
-                  setSelectedMouFile(null);
-                }}
-                style={{ background: 'none', border: 0, fontSize: '18px', cursor: 'pointer', color: '#64748b' }}
-              >
-                ✕
+          <form
+            onSubmit={handleConfirmUploadMou}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Unggah MoU Bertanda Tangan</h3>
+            <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
+              Naskah: <b>{activeDetailNaskah.judul}</b>
+            </p>
+            <input
+              type="file"
+              accept=".pdf"
+              required
+              onChange={(e) => setSelectedMouFile(e.target.files?.[0] || null)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button type="button" className="btn-sec" onClick={() => setMouUploadModalOpen(false)}>Batal</button>
+              <button type="submit" className="btn-pri" disabled={actionLoading}>
+                {actionLoading ? 'Mengunggah...' : 'Kirim MoU'}
               </button>
             </div>
-            <div className="modal-body">
-              <p style={{ marginBottom: '12px', color: '#334155', lineHeight: 1.5 }}>
-                Naskah: <b>{activeDetailNaskah.judul}</b>
-              </p>
-              <p style={{ marginBottom: '16px', color: '#64748b', fontSize: '12.5px' }}>
-                Silakan unggah dokumen MoU yang telah ditandatangani basah atau TTE digital dalam format PDF.
-              </p>
-              <label
-                className="drop"
-                style={{
-                  display: 'block',
-                  padding: '28px 20px',
-                  textAlign: 'center',
-                  border: '2px dashed #93c5fd',
-                  background: '#f8faff',
-                  borderRadius: '12px',
-                  cursor: 'pointer'
-                }}
-              >
-                <input
-                  type="file"
-                  accept=".pdf"
-                  style={{ display: 'none' }}
-                  onChange={(e) => setSelectedMouFile(e.target.files?.[0] || null)}
-                />
-                <div style={{ color: '#1e3a8a', fontWeight: '700', fontSize: '13.5px', marginBottom: '4px' }}>
-                  {selectedMouFile ? `File Terpilih: ${selectedMouFile.name}` : 'Pilih File MoU Bertanda Tangan (.pdf)'}
-                </div>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>
-                  Klik untuk menelusuri berkas PDF dari perangkat Anda
-                </span>
-              </label>
-            </div>
-            <div className="modal-ft">
-              <button
-                type="button"
-                onClick={() => {
-                  setMouUploadModalOpen(false);
-                  setActiveDetailNaskah(null);
-                  setSelectedMouFile(null);
-                }}
-                style={{
-                  background: '#f1f5f9',
-                  color: '#334155',
-                  border: '1px solid #cbd5e1',
-                  padding: '9px 16px',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  fontWeight: '600',
-                  cursor: 'pointer'
-                }}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="btn-pri"
-                onClick={() => {
-                  const fileName = selectedMouFile ? selectedMouFile.name : `MOU_Signed_${activeDetailNaskah.kode_referensi}.pdf`;
-                  uploadSignedMou(activeDetailNaskah.id, fileName);
-                  setMouUploadModalOpen(false);
-                  setActiveDetailNaskah(null);
-                  setSelectedMouFile(null);
-                }}
-              >
-                Konfirmasi &amp; Kirim MoU
-              </button>
-            </div>
-          </div>
+          </form>
         </div>
       )}
 
-      {/* MODAL UNGGAH BUKTI BAYAR (FR-10) */}
-      {paymentModalOpen && activeDetailNaskah && (
-        <div
-          className="modal-overlay"
-          onClick={(e) => {
-            if (e.target.classList.contains('modal-overlay')) {
-              setPaymentModalOpen(false);
-              setActiveDetailNaskah(null);
-            }
-          }}
-        >
-          <div className="modal-card">
-            <div className="modal-hd">
-              <h3>Unggah Bukti Pembayaran Administrasi</h3>
-              <button
-                type="button"
-                className="c-btn"
-                onClick={() => {
-                  setPaymentModalOpen(false);
-                  setActiveDetailNaskah(null);
-                }}
-              >
-                ✕
-              </button>
-            </div>
-            <div className="modal-body">
-              <p style={{ marginBottom: '14px' }}>
-                Unggah resi/bukti transfer pembayaran biaya administrasi penerbitan buku sebesar <b>Rp 1.500.000</b>.
-              </p>
-              <label
-                className="drop"
-                style={{
-                  display: 'block',
-                  padding: '26px 20px',
-                  textAlign: 'center',
-                  border: '2px dashed #93c5fd',
-                  background: '#f8faff',
-                  borderRadius: '12px',
-                  cursor: 'pointer'
-                }}
-              >
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  style={{ display: 'none' }}
-                  onChange={(e) => setSelectedPaymentFile(e.target.files?.[0] || null)}
-                />
-                <b style={{ color: '#1e3a8a', fontSize: '13.5px' }}>
-                  {selectedPaymentFile ? `Berkas Terpilih: ${selectedPaymentFile.name}` : 'Pilih Bukti Transfer (.pdf / .jpg)'}
-                </b>
-                <span style={{ display: 'block', fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
-                  Klik untuk memilih berkas bukti transfer bank
-                </span>
-              </label>
-            </div>
-            <div className="modal-ft">
-              <button
-                type="button"
-                className="btn-sec"
-                onClick={() => {
-                  setPaymentModalOpen(false);
-                  setActiveDetailNaskah(null);
-                  setSelectedPaymentFile(null);
-                }}
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                className="btn-pri"
-                onClick={() => {
-                  const fileName = selectedPaymentFile
-                    ? selectedPaymentFile.name
-                    : `Bukti_Bayar_${activeDetailNaskah.kode_referensi}.jpg`;
-                  uploadPaymentReceipt(activeDetailNaskah.id, fileName);
-                  setPaymentModalOpen(false);
-                  setActiveDetailNaskah(null);
-                  setSelectedPaymentFile(null);
-                }}
-              >
-                Kirim Bukti Pembayaran
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL PRATINJAU DRAFT LAYOUT & COVER (FR-09) */}
+      {/* MODAL 4: PRATINJAU DRAFT LAYOUT & COVER */}
       {previewDraftModal && (
         <div
-          className="modal-overlay"
-          onClick={(e) => {
-            if (e.target.classList.contains('modal-overlay')) setPreviewDraftModal(null);
-          }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          onClick={() => setPreviewDraftModal(null)}
         >
-          <div className="modal-card" style={{ maxWidth: '560px' }}>
-            <div className="modal-hd">
-              <h3>
-                {previewDraftModal.type === 'cover' ? 'Pratinjau Desain Sampul (Cover)' : 'Pratinjau Draft Layout Interior'}
-              </h3>
-              <button type="button" className="c-btn" onClick={() => setPreviewDraftModal(null)}>✕</button>
+          <div
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '520px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3>Pratinjau Draft Produksi</h3>
+              <button className="c-btn" onClick={() => setPreviewDraftModal(null)}>✕</button>
             </div>
-            <div className="modal-body">
-              <div style={{ marginBottom: '12px' }}>
-                <span className="ref-tag">{previewDraftModal.manuscript.kode_referensi}</span>
-                <h4 style={{ margin: '6px 0 2px', color: '#0f172a' }}>{previewDraftModal.manuscript.judul}</h4>
-                <small style={{ color: '#64748b' }}>Berkas: <b>{previewDraftModal.fileName}</b> · Tim Produksi PNB Press</small>
-              </div>
-              {previewDraftModal.type === 'cover' ? (
-                <div style={{ textAlign: 'center', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
-                  <img
-                    src={
-                      previewDraftModal.manuscript.file_cover_final ||
-                      'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=500&auto=format&fit=crop&q=80'
-                    }
-                    alt={previewDraftModal.manuscript.judul}
-                    style={{ maxHeight: '240px', borderRadius: '8px', objectFit: 'cover', boxShadow: '0 8px 20px rgba(0,0,0,0.12)' }}
-                  />
-                  <p style={{ fontSize: '12px', color: '#475569', marginTop: '10px', marginBottom: 0 }}>
-                    Spesifikasi: Softcover Doff · Finishing Spot UV · Identitas Resmi Penerbit PNB Press
-                  </p>
-                </div>
-              ) : (
-                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px', fontSize: '12.5px', color: '#334155', lineHeight: 1.6 }}>
-                  <b>Ringkasan Spesifikasi Tata Letak Isi:</b>
-                  <ul style={{ margin: '8px 0 0 18px', padding: 0 }}>
-                    <li>Format Kertas: Standar UNESCO / B5 (18,2 x 25,7 cm)</li>
-                    <li>Tipografi: Times New Roman 11 pt, Spasi 1.15, Margin Mirror</li>
-                    <li>Estimasi Tebal Isi: {previewDraftModal.manuscript.ai_jumlah_halaman || 150} Halaman</li>
-                    <li>Kelengkapan Struktur Awal: {previewDraftModal.manuscript.ai_skor_struktur || 100}% sesuai standar PNB Press</li>
-                  </ul>
-                </div>
-              )}
-            </div>
-            <div className="modal-ft">
+            <p style={{ fontSize: '14px', margin: '10px 0' }}><b>{previewDraftModal.judul}</b></p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', margin: '14px 0' }}>
               <button
                 type="button"
-                className="btn-sec"
-                onClick={() => {
-                  showToast(`Mengunduh berkas ${previewDraftModal.fileName}...`);
-                }}
+                className="btn-action-pri"
+                onClick={() => handleOpenPrivateDoc('draft_layout', previewDraftModal.file_draft_layout, previewDraftModal.id, 'Draft Layout')}
               >
-                Unduh Berkas Asli
+                Buka File Draft Layout ({previewDraftModal.file_draft_layout || 'Belum tersedia'})
               </button>
-              <button type="button" className="btn-pri" onClick={() => setPreviewDraftModal(null)}>
-                Tutup Pratinjau
+              <button
+                type="button"
+                className="btn-action-pri"
+                onClick={() => handleOpenPrivateDoc('draft_cover', previewDraftModal.file_draft_cover, previewDraftModal.id, 'Draft Cover')}
+              >
+                Buka File Draft Cover ({previewDraftModal.file_draft_cover || 'Belum tersedia'})
               </button>
             </div>
+            {previewDraftModal.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
+                <button
+                  type="button"
+                  className="btn-action-warn"
+                  onClick={() => {
+                    const target = previewDraftModal;
+                    setPreviewDraftModal(null);
+                    setActiveDetailNaskah(target);
+                    setCatatanRevisiText('');
+                    setRevisiModalOpen(true);
+                  }}
+                >
+                  Ajukan Revisi
+                </button>
+                <button
+                  type="button"
+                  className="btn-action-suc"
+                  onClick={async () => {
+                    const id = previewDraftModal.id;
+                    setPreviewDraftModal(null);
+                    await accDraft(id);
+                  }}
+                >
+                  ACC (Setujui Draft)
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* FR-16: Chatbot Bantuan / Asisten Virtual PNB Press (sesi sementara di Dashboard Penulis) */}
-      <FloatingChatbot modeLabel="Asisten Virtual Portal Penulis PNB Press" />
+      {/* MODAL 5: AJUKAN REVISI DRAFT */}
+      {revisiModalOpen && activeDetailNaskah && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          onClick={() => setRevisiModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmRevisi}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Ajukan Catatan Revisi Draft</h3>
+            <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 12px' }}>
+              Tuliskan detail bagian layout atau cover yang perlu diperbaiki pada naskah <b>{activeDetailNaskah.judul}</b>:
+            </p>
+            <textarea
+              rows="4"
+              required
+              style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              placeholder="Contoh: Mohon perbaiki penomoran halaman pada Bab 3 dan subjudul cover..."
+              value={catatanRevisiText}
+              onChange={(e) => setCatatanRevisiText(e.target.value)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
+              <button type="button" className="btn-sec" onClick={() => setRevisiModalOpen(false)}>Batal</button>
+              <button type="submit" className="btn-action-warn" disabled={actionLoading}>
+                {actionLoading ? 'Mengirim...' : 'Kirim Catatan Revisi'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 6: UNGGAH BUKTI PEMBAYARAN */}
+      {paymentModalOpen && activeDetailNaskah && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          onClick={() => setPaymentModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmUploadPayment}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Unggah Bukti Pembayaran Administrasi</h3>
+            <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
+              Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
+            </p>
+            <input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png"
+              required
+              onChange={(e) => setSelectedPaymentFile(e.target.files?.[0] || null)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button type="button" className="btn-sec" onClick={() => setPaymentModalOpen(false)}>Batal</button>
+              <button type="submit" className="btn-action-suc" disabled={actionLoading}>
+                {actionLoading ? 'Mengunggah...' : 'Kirim Bukti Bayar'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <FloatingChatbot />
     </div>
   );
 }

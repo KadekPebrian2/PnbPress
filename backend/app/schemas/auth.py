@@ -1,8 +1,13 @@
-from typing import Optional
 from pydantic import BaseModel, Field
-from pydantic import BaseModel, Field
+
+
 class GoogleLoginRequest(BaseModel):
-    credential: str = Field(..., min_length=10, description="1444294296-eus13671m9rlqkf4l749pvu8p0cnqqid.apps.googleusercontent.com")
+    credential: str = Field(
+        ...,
+        min_length=10,
+        description="Google ID Token (credential) dari Google Identity Services",
+    )
+
 
 class RegisterPenulisRequest(BaseModel):
     """FR-01: Registrasi mandiri khusus peran Penulis."""

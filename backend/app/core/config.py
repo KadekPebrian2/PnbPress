@@ -2,8 +2,6 @@ import os
 from pathlib import Path
 from typing import List
 
-GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "")
-
 try:
     from dotenv import load_dotenv
 except ImportError:
@@ -36,7 +34,8 @@ class Settings:
     # Database (PostgreSQL Supabase/Neon di production, SQLite lokal sebagai default dev)
     DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{BASE_DIR / 'pnb_press.db'}")
 
-    # Auth JWT & Signed URL
+    # Auth JWT, Google OAuth & Signed URL
+    GOOGLE_CLIENT_ID: str = os.getenv("GOOGLE_CLIENT_ID", "").strip()
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "dev-pnb-press-jwt-secret-key-2025")
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
     JWT_EXPIRE_MINUTES: int = int(os.getenv("JWT_EXPIRE_MINUTES", "1440"))
