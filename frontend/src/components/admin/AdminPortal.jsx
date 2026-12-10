@@ -17,6 +17,7 @@ export default function AdminPortal() {
     manuscripts,
     approveAndUploadMou,
     requestInitialRevision,
+    forwardMouToMitra,
     validatePaymentAndPublish,
     updateCatalogDetails
   } = useManuscripts();
@@ -32,6 +33,7 @@ export default function AdminPortal() {
   const [mouModalOpen, setMouModalOpen] = useState(false);
   const [mouFile, setMouFile] = useState(null);
   const [uploadingMou, setUploadingMou] = useState(false);
+  const [forwardingMitra, setForwardingMitra] = useState(false);
 
   const [initialRevisionModalOpen, setInitialRevisionModalOpen] = useState(false);
   const [initialRevisionNote, setInitialRevisionNote] = useState('');
@@ -79,6 +81,7 @@ export default function AdminPortal() {
   // Counts
   const countAwal = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL).length;
   const countMoU = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS).length;
+  const countVerifMoU = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN).length;
   const countPayment = manuscripts.filter(
     (m) => m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && m.file_bukti_bayar
   ).length;
@@ -266,12 +269,8 @@ export default function AdminPortal() {
 
       {/* SIDEBAR */}
       <aside>
-        <div className="br">
-          <PnbEmblem size={38} className="pnb-logo-sq" />
-          <div>
-            <b>PNB PRESS</b>
-            <small>Admin Portal (Internal)</small>
-          </div>
+        <div className="br" style={{ justifyContent: 'center' }}>
+          <PnbEmblem height={62} className="pnb-logo-sq" />
         </div>
 
         <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '10px' }}>
@@ -289,9 +288,9 @@ export default function AdminPortal() {
                 {item.id === 'all_manu' && <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>}
               </i>
               <span>{item.label}</span>
-              {item.id === 'verif_ai' && countAwal > 0 && (
+              {item.id === 'verif_ai' && countAwal + countVerifMoU > 0 && (
                 <span style={{ marginLeft: 'auto', background: '#ef4444', color: '#fff', fontSize: '10px', padding: '1px 6px', borderRadius: '10px' }}>
-                  {countAwal}
+                  {countAwal + countVerifMoU}
                 </span>
               )}
               {item.id === 'bayar' && countPayment > 0 && (
@@ -303,58 +302,57 @@ export default function AdminPortal() {
           ))}
         </nav>
 
-        <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-          <div style={{ padding: '8px 12px', fontSize: '11px', color: '#9fb1ea' }}>
-            Masuk sebagai: <b style={{ color: '#fff' }}>Admin PNB Press</b>
-            <div style={{ fontSize: '10px', marginTop: '2px' }}>Sekretariat Redaksi</div>
-          </div>
-          <button className="m" onClick={() => setViewPublicLanding(true)} style={{ width: '100%', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            </i>
-            <span>Website Publik</span>
+        <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.1)', position: 'relative' }}>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setProfileOpen((o) => !o)}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.16)',
+              color: '#fff',
+              padding: '8px 10px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: '600',
+              textAlign: 'left'
+            }}
+          >
+            <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#d97706', color: '#fff', display: 'grid', placeItems: 'center', fontSize: '11px', flexShrink: 0 }}>
+              AP
+            </div>
+            <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.35 }}>Admin PNB</span>
+            <small style={{ opacity: 0.75, flexShrink: 0 }}>▲</small>
           </button>
-          <button className="m" onClick={logout} style={{ width: '100%', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            </i>
-            <span>Keluar</span>
-          </button>
+          <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} placement="bottom-left" />
         </div>
       </aside>
 
       {/* TOPBAR */}
-      <header className="exec-tb" style={{ gridColumn: 2, background: '#fff', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px' }}>
-        <div>
-          <b style={{ fontSize: '16px', color: '#111827' }}>
-            {navItems.find((n) => n.id === activeTab)?.label}
-          </b>
-          <span style={{ fontSize: '12px', color: '#6b7280', marginLeft: '12px' }}>
-            Pengelolaan Alur Penerbitan & Skrining Cerdas PNB Press
-          </span>
+      <header className="exec-tb pnb-topbar" style={{ gridColumn: 2 }}>
+        <div className="pnb-tb-left">
+          <span className="pnb-tb-accent" aria-hidden="true" />
+          <div className="pnb-tb-text">
+            <b>{navItems.find((n) => n.id === activeTab)?.label}</b>
+            <small>Pengelolaan Alur Penerbitan &amp; Skrining Cerdas PNB Press</small>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <button
-            onClick={() => setViewPublicLanding(true)}
-            style={{ background: '#f0f4ff', border: '1px solid #dbeafe', color: '#1e3a8a', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
-          >
-            Katalog Publik ↗
+        <div className="pnb-tb-right">
+          <span className="pnb-role-chip">
+            <span className="pnb-role-dot" />
+            Admin PNB Press
+          </span>
+          <button type="button" className="pnb-pub-pill" onClick={() => setViewPublicLanding(true)}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>Katalog Publik</span>
+            <span aria-hidden="true">↗</span>
           </button>
-
-          <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => setProfileOpen((o) => !o)}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f9fafb', border: '1px solid #e5e7eb', padding: '5px 12px 5px 6px', borderRadius: '20px', cursor: 'pointer', fontSize: '12px', fontWeight: '600' }}
-            >
-              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#d97706', color: '#fff', display: 'grid', placeItems: 'center', fontSize: '11px' }}>
-                AP
-              </div>
-              <span>Admin PNB</span>
-              <small>▼</small>
-            </button>
-            <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
-          </div>
         </div>
       </header>
 
@@ -800,6 +798,61 @@ export default function AdminPortal() {
                         {selectedManuscript.catatan_penolakan
                           ? '✎ Perbarui Catatan Revisi Berkas Awal'
                           : 'Minta Revisi Berkas Awal'}
+                      </button>
+                    </div>
+                  )}
+
+                  {selectedManuscript.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN && (
+                    <div style={{ display: 'grid', gap: '8px', background: '#eff6ff', border: '1px solid #bfdbfe', padding: '12px', borderRadius: '10px' }}>
+                      <div style={{ fontSize: '12px', color: '#1e3a8a', fontWeight: 700 }}>
+                        MoU Bertanda Tangan Diterima dari Penulis
+                      </div>
+                      <small style={{ color: '#475569' }}>
+                        Berkas: <b>{selectedManuscript.file_mou_ttd || '-'}</b>. Periksa kelengkapan tanda tangan sebelum meneruskan naskah ke Mitra Deepublish.
+                      </small>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenPrivateDoc('mou', selectedManuscript.file_mou_ttd, selectedManuscript.id, 'MoU Bertanda Tangan')
+                        }
+                        style={{
+                          background: '#ffffff',
+                          color: '#1e3a8a',
+                          border: '1px solid #93c5fd',
+                          padding: '8px 12px',
+                          borderRadius: '7px',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        ⬇ Unduh MoU TTD Penulis
+                      </button>
+                      <button
+                        type="button"
+                        disabled={forwardingMitra}
+                        onClick={async () => {
+                          setForwardingMitra(true);
+                          try {
+                            await forwardMouToMitra(selectedManuscript.id);
+                          } catch (err) {
+                            showToast(err.message || 'Gagal meneruskan naskah ke Mitra.');
+                          } finally {
+                            setForwardingMitra(false);
+                          }
+                        }}
+                        style={{
+                          background: '#16a34a',
+                          color: '#fff',
+                          border: 0,
+                          padding: '10px 14px',
+                          borderRadius: '8px',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {forwardingMitra ? 'Meneruskan ke Mitra...' : '✓ Verifikasi MoU & Teruskan ke Mitra Deepublish'}
                       </button>
                     </div>
                   )}

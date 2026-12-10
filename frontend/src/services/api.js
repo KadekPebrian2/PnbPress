@@ -84,6 +84,8 @@ export const api = {
     request(`/naskah/${id}/approve-mou`, { method: 'POST', body: formData }),
   uploadSignedMou: (id, formData) =>
     request(`/naskah/${id}/upload-mou-signed`, { method: 'POST', body: formData }),
+  forwardMouToMitra: (id) =>
+    request(`/naskah/${id}/forward-to-mitra`, { method: 'POST' }),
   uploadDraftProduction: (id, formData) =>
     request(`/naskah/${id}/upload-draft`, { method: 'POST', body: formData }),
   requestRevision: (id, catatan_revisi) =>

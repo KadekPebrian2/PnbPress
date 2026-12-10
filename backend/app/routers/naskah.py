@@ -459,9 +459,38 @@ async def upload_signed_mou(
     transition_naskah_status(
         db,
         naskah,
+        StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN,
+        current_user.id,
+        f"Penulis mengunggah MoU bertanda tangan ({saved_ttd}). Menunggu verifikasi Admin PNB sebelum diteruskan ke tim produksi.",
+        actor_role=current_user.role,
+    )
+    db.commit()
+    db.refresh(naskah)
+    return _serialize_naskah(naskah, current_user.role)
+
+
+@router.post("/{naskah_id}/forward-to-mitra")
+def forward_mou_to_mitra(
+    naskah_id: str,
+    current_user: User = Depends(require_roles("admin_pnb")),
+    db: Session = Depends(get_db),
+):
+    """Admin PNB memverifikasi MoU bertanda tangan dari Penulis lalu meneruskan naskah ke Mitra Deepublish."""
+    naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
+    if not naskah:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
+    if not naskah.file_mou_ttd:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Penulis belum mengunggah dokumen MoU bertanda tangan.",
+        )
+
+    transition_naskah_status(
+        db,
+        naskah,
         StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW,
         current_user.id,
-        f"Penulis mengunggah MoU bertanda tangan ({saved_ttd}). Masuk antrean produksi.",
+        "Admin PNB memverifikasi MoU bertanda tangan dan meneruskan naskah ke antrean produksi.",
         actor_role=current_user.role,
     )
     db.commit()

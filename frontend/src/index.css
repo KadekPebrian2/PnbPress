@@ -104,6 +104,110 @@ button, input, select, textarea {
   font-weight: 700;
 }
 
+/* Unified Polished Dashboard Topbar (64px fixed height) */
+.pnb-topbar {
+  height: 64px !important;
+  min-height: 64px;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid #e2e8f0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  padding: 0 28px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pnb-tb-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pnb-tb-accent {
+  width: 3px;
+  height: 26px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgba(30, 58, 138, 0.35) 0%, rgba(148, 163, 184, 0.18) 100%);
+  flex-shrink: 0;
+}
+
+.pnb-tb-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pnb-tb-text h2,
+.pnb-tb-text b {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.pnb-tb-text small {
+  font-size: 11.5px;
+  color: #64748b;
+  line-height: 1.3;
+  margin-top: 2px;
+}
+
+.pnb-tb-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.pnb-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pnb-role-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+
+.pnb-pub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+  white-space: nowrap;
+}
+
+.pnb-pub-pill:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+}
+
 /* Profile Role Switcher Popover (discreet & clean) */
 .role-pop-wrap {
   position: relative;
@@ -122,6 +226,15 @@ button, input, select, textarea {
   z-index: 80;
   animation: rolePopIn .22s var(--e);
   text-align: left;
+}
+
+.role-pop.bottom-left {
+  left: 0;
+  right: 0;
+  width: 100%;
+  top: auto;
+  bottom: calc(100% + 10px);
+  z-index: 200;
 }
 
 @keyframes rolePopIn {

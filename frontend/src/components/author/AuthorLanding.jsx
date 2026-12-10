@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth, ROLES } from '../../context/AuthContext';
 import { useManuscripts } from '../../context/ManuscriptContext';
+import { api } from '../../services/api';
 import '../../styles/author-landing.css';
 import PnbEmblem from '../PnbEmblem';
 import FloatingChatbot from '../FloatingChatbot';
@@ -51,6 +52,24 @@ export default function AuthorLanding() {
   const [activeNav, setActiveNav] = useState(0);
   const [accountOpen, setAccountOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [publicBooks, setPublicBooks] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .listPublicKatalog()
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : res?.items || res?.data || [];
+        setPublicBooks(list);
+      })
+      .catch(() => {
+        // Biarkan fallback dari manuscripts bila backend belum aktif
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const categories = [
     "Semua Kategori",
@@ -60,10 +79,18 @@ export default function AuthorLanding() {
     "Buku Umum"
   ];
 
-  // Books for public catalog (FR-11: published books or pra-ISBN published)
+  // Books for public catalog (FR-11: published books or pra-ISBN published, tampil juga untuk Guest tanpa login)
   const catalogBooks = useMemo(() => {
-    return manuscripts.filter((m) => m.is_published || m.status === 'Selesai / Siap Terbit');
-  }, [manuscripts]);
+    const fromAuth = manuscripts.filter((m) => m.is_published || m.status === 'Selesai / Siap Terbit');
+    if (publicBooks.length > 0) {
+      const merged = [...publicBooks];
+      fromAuth.forEach((m) => {
+        if (!merged.some((p) => p.id === m.id)) merged.push(m);
+      });
+      return merged;
+    }
+    return fromAuth;
+  }, [publicBooks, manuscripts]);
 
   const filteredBooks = useMemo(() => {
     return catalogBooks.filter((b) => {

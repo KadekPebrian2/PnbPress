@@ -201,12 +201,8 @@ export default function DirectorPortal() {
     <div className="exec-shell">
       {/* SIDEBAR */}
       <aside>
-        <div className="br">
-          <PnbEmblem size={38} className="pnb-logo-sq" />
-          <div>
-            <b>PNB PRESS</b>
-            <small>Executive Portal (Direktur)</small>
-          </div>
+        <div className="br" style={{ justifyContent: 'center' }}>
+          <PnbEmblem height={62} className="pnb-logo-sq" />
         </div>
 
         <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '10px' }}>
@@ -227,58 +223,57 @@ export default function DirectorPortal() {
           ))}
         </nav>
 
-        <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-          <div style={{ padding: '8px 12px', fontSize: '11px', color: '#9fb1ea' }}>
-            Masuk sebagai: <b style={{ color: '#fff' }}>Direktur PNB</b>
-            <div style={{ fontSize: '10px', marginTop: '2px' }}>Pimpinan Politeknik Negeri Bali</div>
-          </div>
-          <button className="m" onClick={() => setViewPublicLanding(true)} style={{ width: '100%', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            </i>
-            <span>Website Publik</span>
+        <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.1)', position: 'relative' }}>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setProfileOpen((o) => !o)}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.16)',
+              color: '#fff',
+              padding: '8px 10px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: '600',
+              textAlign: 'left'
+            }}
+          >
+            <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#0c1a52', border: '1px solid rgba(255,255,255,0.3)', color: '#fff', display: 'grid', placeItems: 'center', fontSize: '11px', flexShrink: 0 }}>
+              DIR
+            </div>
+            <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.35 }}>Direktur PNB</span>
+            <small style={{ opacity: 0.75, flexShrink: 0 }}>▲</small>
           </button>
-          <button className="m" onClick={logout} style={{ width: '100%', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            </i>
-            <span>Keluar</span>
-          </button>
+          <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} placement="bottom-left" />
         </div>
       </aside>
 
       {/* TOPBAR */}
-      <header className="exec-tb" style={{ gridColumn: 2, background: '#fff', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px' }}>
-        <div>
-          <b style={{ fontSize: '16px', color: '#111827' }}>
-            {navItems.find((n) => n.id === activeTab)?.label}
-          </b>
-          <span style={{ fontSize: '12px', color: '#6b7280', marginLeft: '12px' }}>
-            Dashboard Statistik Pimpinan Politeknik Negeri Bali
-          </span>
+      <header className="exec-tb pnb-topbar" style={{ gridColumn: 2 }}>
+        <div className="pnb-tb-left">
+          <span className="pnb-tb-accent" aria-hidden="true" />
+          <div className="pnb-tb-text">
+            <b>{navItems.find((n) => n.id === activeTab)?.label}</b>
+            <small>Dashboard Statistik Pimpinan Politeknik Negeri Bali</small>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <button
-            onClick={() => setViewPublicLanding(true)}
-            style={{ background: '#f0f4ff', border: '1px solid #dbeafe', color: '#1e3a8a', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
-          >
-            Katalog Publik ↗
+        <div className="pnb-tb-right">
+          <span className="pnb-role-chip">
+            <span className="pnb-role-dot" />
+            Direktur PNB
+          </span>
+          <button type="button" className="pnb-pub-pill" onClick={() => setViewPublicLanding(true)}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>Katalog Publik</span>
+            <span aria-hidden="true">↗</span>
           </button>
-
-          <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => setProfileOpen((o) => !o)}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f9fafb', border: '1px solid #e5e7eb', padding: '5px 12px 5px 6px', borderRadius: '20px', cursor: 'pointer', fontSize: '12px', fontWeight: '600' }}
-            >
-              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#0c1a52', color: '#fff', display: 'grid', placeItems: 'center', fontSize: '11px' }}>
-                DIR
-              </div>
-              <span>Direktur PNB</span>
-              <small>▼</small>
-            </button>
-            <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
-          </div>
         </div>
       </header>
 

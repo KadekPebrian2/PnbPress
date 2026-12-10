@@ -167,19 +167,34 @@ export default function AuthorPortal() {
       showToast(`Dokumen ${fallbackLabel} belum tersedia.`);
       return;
     }
+    const folderMap = {
+      mou_admin: 'mou',
+      mou_ttd: 'mou',
+      draft_layout: 'draft',
+      draft_cover: 'draft',
+    };
+    const normalizedFolder = folderMap[folder] || folder;
     try {
       const cleanName = filename.split('/').pop();
-      const res = await api.getSignedUrl(folder, cleanName, naskahId);
+      const res = await api.getSignedUrl(normalizedFolder, cleanName, naskahId);
       const targetUrl = res?.signed_url || res?.url;
       if (targetUrl) {
         const fullUrl = targetUrl.startsWith('http')
           ? targetUrl
           : `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '')}${targetUrl}`;
-        window.open(fullUrl, '_blank', 'noopener,noreferrer');
+        const link = document.createElement('a');
+        link.href = fullUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.download = cleanName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
         return;
       }
-    } catch {
-      // Fallback informasi nama file jika storage lokal
+    } catch (err) {
+      showToast(err.message || `Gagal mengunduh ${fallbackLabel}.`);
+      return;
     }
     showToast(`Membuka berkas: ${filename}`);
   };
@@ -404,26 +419,16 @@ export default function AuthorPortal() {
     <div className="author-shell">
       {/* SIDEBAR */}
       <aside className={`as ${drawerOpen ? 'open' : ''}`}>
-        <div className="as-hd">
-          <div className="br-wrap" onClick={() => setViewPublicLanding(true)} title="Ke Website Publik" style={{ cursor: 'pointer' }}>
-            <PnbEmblem size={38} className="pnb-logo-sq" />
-            <div>
-              <b>PNB PRESS</b>
-              <small>Author Portal</small>
-            </div>
+        <div className="as-hd" style={{ justifyContent: 'center', position: 'relative' }}>
+          <div
+            className="br-wrap"
+            onClick={() => setViewPublicLanding(true)}
+            title="Ke Website Publik"
+            style={{ cursor: 'pointer', justifyContent: 'center', width: '100%' }}
+          >
+            <PnbEmblem height={62} className="pnb-logo-sq" />
           </div>
-          <button className="c-btn" onClick={() => setDrawerOpen(false)} aria-label="Tutup menu">✕</button>
-        </div>
-
-        <div className="as-user">
-          <div className="u-av" style={{ background: '#1e3a8a', color: '#fff' }}>
-            {currentUser?.avatar || 'PN'}
-          </div>
-          <div className="u-meta">
-            <b>{currentUser?.name || 'Penulis PNB Press'}</b>
-            <small>{currentUser?.email || currentUser?.dept || 'Penulis Mandiri'}</small>
-            <span className="u-role-pill">{currentUser?.dept || 'Penulis PNB Press'}</span>
-          </div>
+          <button className="c-btn" onClick={() => setDrawerOpen(false)} aria-label="Tutup menu" style={{ position: 'absolute', right: '14px' }}>✕</button>
         </div>
 
         <nav className="as-nav">
@@ -451,47 +456,62 @@ export default function AuthorPortal() {
           ))}
         </nav>
 
-        <div className="as-foot">
-          <button className="as-out" onClick={() => setViewPublicLanding(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <span>Website Publik</span>
+        <div style={{ marginTop: 'auto', padding: '12px 14px', borderTop: '1px solid rgba(255,255,255,0.1)', position: 'relative' }}>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setProfileOpen((o) => !o)}
+            aria-haspopup="true"
+            aria-expanded={profileOpen}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.16)',
+              color: '#fff',
+              padding: '8px 10px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: '600',
+              textAlign: 'left'
+            }}
+          >
+            <div className="av-sm" style={{ flexShrink: 0 }}>{currentUser?.avatar || 'PN'}</div>
+            <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.35 }}>
+              {currentUser?.name || 'Penulis PNB Press'}
+            </span>
+            <small style={{ opacity: 0.75, flexShrink: 0 }}>▲</small>
           </button>
-          <button className="as-out logout" onClick={logout} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            <span>Keluar</span>
-          </button>
+          <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} placement="bottom-left" />
         </div>
       </aside>
 
       {/* MAIN CONTAINER */}
       <div className="main-wrap" ref={mainRef}>
         {/* TOPBAR */}
-        <header className="topbar">
-          <div className="tb-left">
+        <header className="topbar pnb-topbar">
+          <div className="pnb-tb-left">
             <button className="ham-btn" onClick={() => setDrawerOpen(true)} aria-label="Buka navigasi">☰</button>
-            <div className="tb-title">
+            <span className="pnb-tb-accent" aria-hidden="true" />
+            <div className="pnb-tb-text">
               <h2>{navItems.find((n) => n[0] === activeTab)?.[1] || 'Author Portal'}</h2>
-              <small>Sistem Informasi Penerbitan Buku & Katalog Digital</small>
+              <small>Sistem Informasi Penerbitan Buku &amp; Katalog Digital</small>
             </div>
           </div>
 
-          <div className="tb-right">
-            <button className="pub-btn" onClick={() => setViewPublicLanding(true)}>
-              <span>Katalog Publik</span> ↗
+          <div className="pnb-tb-right">
+            <span className="pnb-role-chip">
+              <span className="pnb-role-dot" />
+              Portal Penulis
+            </span>
+            <button className="pnb-pub-pill" onClick={() => setViewPublicLanding(true)}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span>Katalog Publik</span>
+              <span aria-hidden="true">↗</span>
             </button>
-            <div className="profile-btn-wrap" style={{ position: 'relative' }}>
-              <button
-                className="profile-btn"
-                onClick={() => setProfileOpen((o) => !o)}
-                aria-haspopup="true"
-                aria-expanded={profileOpen}
-              >
-                <div className="av-sm">{currentUser?.avatar || 'PN'}</div>
-                <span>{currentUser?.name?.split(' ')[0] || 'Penulis'}</span>
-                <small>▼</small>
-              </button>
-              <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
-            </div>
           </div>
         </header>
 
@@ -579,7 +599,6 @@ export default function AuthorPortal() {
                         <th>Kode Ref</th>
                         <th>Judul Naskah</th>
                         <th>Kategori</th>
-                        <th>Hasil AI</th>
                         <th>Status Alur</th>
                         <th>Aksi</th>
                       </tr>
@@ -587,13 +606,13 @@ export default function AuthorPortal() {
                     <tbody>
                       {loading ? (
                         <tr>
-                          <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                          <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                             Memuat data naskah dari database...
                           </td>
                         </tr>
                       ) : manuscripts.length === 0 ? (
                         <tr>
-                          <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                          <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                             Belum ada naskah terdaftar untuk akun ini. Klik <b>+ Ajukan Naskah Baru</b> untuk mulai mengirim naskah.
                           </td>
                         </tr>
@@ -613,12 +632,6 @@ export default function AuthorPortal() {
                               )}
                             </td>
                             <td><span className="tbl-cat">{m.kategori_buku}</span></td>
-                            <td>
-                              <div className="ai-score-pill" title={m.ai_catatan}>
-                                <span>Skor AI: {m.ai_skor_fuzzy ?? '-'}/100</span>
-                                <small>Struktur: {m.ai_skor_struktur ?? '-'}%</small>
-                              </div>
-                            </td>
                             <td>
                               <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>
                                 {m.status}
@@ -737,27 +750,7 @@ export default function AuthorPortal() {
                       </div>
                     )}
 
-                    {/* AI Scoring Box (FR-04) */}
-                    <div className="mc-ai-box">
-                      <div className="ai-metric">
-                        <small>Jumlah Halaman</small>
-                        <b>{m.ai_jumlah_halaman ?? '-'} Hal</b>
-                      </div>
-                      <div className="ai-metric">
-                        <small>Kelengkapan Struktur</small>
-                        <b>{m.ai_skor_struktur ?? '-'}%</b>
-                      </div>
-                      <div className="ai-metric">
-                        <small>Kemiripan / Similarity</small>
-                        <b>{m.ai_skor_kemiripan ?? '-'}%</b>
-                      </div>
-                      <div className="ai-metric highlight">
-                        <small>Skor Fuzzy Sugeno</small>
-                        <b>{m.ai_skor_fuzzy ?? '-'}/100</b>
-                      </div>
-                    </div>
-
-                    {/* Progress Tracker (8 Status PRD) */}
+                    {/* Progress Tracker (Alur Penerbitan PRD) */}
                     <div className="mc-stepper">
                       {STATUS_STEPS.map((step, idx) => {
                         const currentIdx = STATUS_STEPS.findIndex((s) => s.key === m.status);
@@ -796,7 +789,7 @@ export default function AuthorPortal() {
                         <div className="action-row">
                           <button
                             className="btn-action-pri"
-                            onClick={() => handleOpenPrivateDoc('mou_admin', m.file_mou_admin, m.id, 'Template MoU')}
+                            onClick={() => handleOpenPrivateDoc('mou', m.file_mou_admin, m.id, 'Template MoU')}
                           >
                             ⬇ Unduh Template MoU
                           </button>
@@ -1252,7 +1245,7 @@ export default function AuthorPortal() {
                           {m.file_mou_admin && (
                             <button
                               className="btn-action-pri"
-                              onClick={() => handleOpenPrivateDoc('mou_admin', m.file_mou_admin, m.id, 'Template MoU')}
+                              onClick={() => handleOpenPrivateDoc('mou', m.file_mou_admin, m.id, 'Template MoU')}
                             >
                               ⬇ Unduh Template MoU
                             </button>
@@ -1482,12 +1475,6 @@ export default function AuthorPortal() {
 
             <p style={{ marginTop: '10px', color: '#475569', fontSize: '14px' }}>{activeDetailNaskah.deskripsi}</p>
 
-            {activeDetailNaskah.ai_catatan && (
-              <div style={{ marginTop: '14px', padding: '12px', background: '#eff6ff', borderRadius: '8px', fontSize: '13px', color: '#1e3a8a' }}>
-                <b>Catatan Evaluasi AI:</b> {activeDetailNaskah.ai_catatan}
-              </div>
-            )}
-
             {activeDetailNaskah.catatan_penolakan && (
               <div style={{ marginTop: '12px', padding: '12px', background: '#fef2f2', borderRadius: '8px', fontSize: '13px', color: '#991b1b' }}>
                 <b>Catatan Perbaikan Admin:</b> {activeDetailNaskah.catatan_penolakan}
@@ -1565,14 +1552,14 @@ export default function AuthorPortal() {
               <button
                 type="button"
                 className="btn-action-pri"
-                onClick={() => handleOpenPrivateDoc('draft_layout', previewDraftModal.file_draft_layout, previewDraftModal.id, 'Draft Layout')}
+                onClick={() => handleOpenPrivateDoc('draft', previewDraftModal.file_draft_layout, previewDraftModal.id, 'Draft Layout')}
               >
                 Buka File Draft Layout ({previewDraftModal.file_draft_layout || 'Belum tersedia'})
               </button>
               <button
                 type="button"
                 className="btn-action-pri"
-                onClick={() => handleOpenPrivateDoc('draft_cover', previewDraftModal.file_draft_cover, previewDraftModal.id, 'Draft Cover')}
+                onClick={() => handleOpenPrivateDoc('draft', previewDraftModal.file_draft_cover, previewDraftModal.id, 'Draft Cover')}
               >
                 Buka File Draft Cover ({previewDraftModal.file_draft_cover || 'Belum tersedia'})
               </button>
