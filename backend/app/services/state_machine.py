@@ -8,6 +8,7 @@ from ..models.models import Naskah, RiwayatStatusNaskah
 class StatusNaskah:
     MENUNGGU_PENGECEKAN_AWAL = "Menunggu Pengecekan Awal"
     MENUNGGU_MOU_PENULIS = "Menunggu MoU Penulis"
+    MENUNGGU_VERIFIKASI_MOU_ADMIN = "Menunggu Verifikasi MoU Admin"
     MOU_DITERIMA_MENUNGGU_REVIEW = "MoU Diterima, Menunggu Review"
     MENUNGGU_FEEDBACK_PENULIS = "Menunggu Feedback Penulis"
     REVISI_DRAFT = "Revisi Draft"
@@ -16,10 +17,14 @@ class StatusNaskah:
     SELESAI_SIAP_TERBIT = "Selesai / Siap Terbit"
 
 
-# Transisi status yang valid sesuai PRD Section 3.7 (State Machine)
+# Transisi status yang valid sesuai PRD + verifikasi MoU Admin sebelum ke Mitra
 ALLOWED_TRANSITIONS = {
     StatusNaskah.MENUNGGU_PENGECEKAN_AWAL: {StatusNaskah.MENUNGGU_MOU_PENULIS},
-    StatusNaskah.MENUNGGU_MOU_PENULIS: {StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW},
+    StatusNaskah.MENUNGGU_MOU_PENULIS: {StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN},
+    StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN: {
+        StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW,
+        StatusNaskah.MENUNGGU_MOU_PENULIS,
+    },
     StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW: {StatusNaskah.MENUNGGU_FEEDBACK_PENULIS},
     StatusNaskah.MENUNGGU_FEEDBACK_PENULIS: {
         StatusNaskah.REVISI_DRAFT,
@@ -35,7 +40,8 @@ ALLOWED_TRANSITIONS = {
 # Peran yang berwenang melakukan transisi ke status tujuan
 ALLOWED_ROLES_FOR_TARGET = {
     StatusNaskah.MENUNGGU_MOU_PENULIS: {"admin_pnb"},
-    StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW: {"penulis", "admin_pnb"},
+    StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN: {"penulis"},
+    StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW: {"admin_pnb"},
     StatusNaskah.MENUNGGU_FEEDBACK_PENULIS: {"mitra", "admin_pnb"},
     StatusNaskah.REVISI_DRAFT: {"penulis"},
     StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI: {"penulis", "admin_pnb"},

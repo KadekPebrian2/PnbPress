@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useManuscripts } from '../../context/ManuscriptContext';
+import { api } from '../../services/api';
 import '../../styles/exec-portal.css';
 import ProfileMenu from '../ProfileMenu';
 import PnbEmblem from '../PnbEmblem';
@@ -25,8 +26,41 @@ export default function MitraPortal() {
   // Modals & Action states
   const [selectedManuscript, setSelectedManuscript] = useState(null);
   const [draftModalOpen, setDraftModalOpen] = useState(false);
+  const [layoutFile, setLayoutFile] = useState(null);
+  const [coverFile, setCoverFile] = useState(null);
   const [layoutFileName, setLayoutFileName] = useState('');
   const [coverFileName, setCoverFileName] = useState('');
+  const [isUploadingDraft, setIsUploadingDraft] = useState(false);
+
+  const handleDownloadPrivateFile = async (folder, filename, naskahId, label) => {
+    if (!filename) {
+      showToast(`Berkas ${label} belum tersedia.`);
+      return;
+    }
+    try {
+      const cleanName = filename.split('/').pop();
+      const res = await api.getSignedUrl(folder, cleanName, naskahId);
+      const targetUrl = res?.signed_url || res?.url;
+      if (targetUrl) {
+        const fullUrl = targetUrl.startsWith('http')
+          ? targetUrl
+          : `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '')}${targetUrl}`;
+        const link = document.createElement('a');
+        link.href = fullUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.download = cleanName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+      }
+    } catch (err) {
+      showToast(err.message || `Gagal mengunduh ${label}.`);
+      return;
+    }
+    showToast(`Mengunduh ${label}...`);
+  };
 
   const [isbnModalOpen, setIsbnModalOpen] = useState(false);
   const [isbnInput, setIsbnInput] = useState('');
@@ -76,12 +110,8 @@ export default function MitraPortal() {
     <div className="exec-shell">
       {/* SIDEBAR */}
       <aside>
-        <div className="br">
-          <PnbEmblem size={38} className="pnb-logo-sq" />
-          <div>
-            <b>PNB PRESS</b>
-            <small>Portal Mitra (Deepublish)</small>
-          </div>
+        <div className="br" style={{ justifyContent: 'center' }}>
+          <PnbEmblem height={62} className="pnb-logo-sq" />
         </div>
 
         <nav style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '10px' }}>
@@ -118,51 +148,52 @@ export default function MitraPortal() {
           ))}
         </nav>
 
-        <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-          <div style={{ padding: '8px 12px', fontSize: '11px', color: '#9fb1ea' }}>
-            Masuk sebagai: <b style={{ color: '#fff' }}>Mitra Deepublish</b>
-            <div style={{ fontSize: '10px', marginTop: '2px' }}>Mitra Percetakan &amp; Desain</div>
-          </div>
-          <button className="m" onClick={() => setViewPublicLanding(true)} style={{ width: '100%', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            </i>
-            <span>Website Publik</span>
+        <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.1)', position: 'relative' }}>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setProfileOpen((o) => !o)}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.16)',
+              color: '#fff',
+              padding: '8px 10px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: '600',
+              textAlign: 'left'
+            }}
+          >
+            <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#059669', color: '#fff', display: 'grid', placeItems: 'center', fontSize: '11px', flexShrink: 0 }}>
+              DP
+            </div>
+            <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.35 }}>Mitra Deepublish</span>
+            <small style={{ opacity: 0.75, flexShrink: 0 }}>▲</small>
           </button>
-          <button className="m" onClick={logout} style={{ width: '100%', color: '#fca5a5', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i style={{ display: 'inline-flex', alignItems: 'center' }}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            </i>
-            <span>Keluar</span>
-          </button>
+          <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} placement="bottom-left" />
         </div>
       </aside>
 
       {/* TOPBAR */}
-      <header className="exec-tb" style={{ gridColumn: 2, background: '#fff', borderBottom: '1px solid #e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px' }}>
-        <div>
-          <b style={{ fontSize: '16px', color: '#111827' }}>
-            {navItems.find((n) => n.id === activeTab)?.label}
-          </b>
-          <span style={{ fontSize: '12px', color: '#6b7280', marginLeft: '12px' }}>
-            Sistem Produksi Tata Letak, Desain Sampul, &amp; Registrasi ISBN
-          </span>
+      <header className="exec-tb pnb-topbar" style={{ gridColumn: 2 }}>
+        <div className="pnb-tb-left">
+          <span className="pnb-tb-accent" aria-hidden="true" />
+          <div className="pnb-tb-text">
+            <b>{navItems.find((n) => n.id === activeTab)?.label}</b>
+            <small>Sistem Produksi Tata Letak, Desain Sampul, &amp; Registrasi ISBN</small>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => setProfileOpen((o) => !o)}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f9fafb', border: '1px solid #e5e7eb', padding: '5px 12px 5px 6px', borderRadius: '20px', cursor: 'pointer', fontSize: '12px', fontWeight: '600' }}
-            >
-              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#059669', color: '#fff', display: 'grid', placeItems: 'center', fontSize: '11px' }}>
-                DP
-              </div>
-              <span>Mitra Deepublish</span>
-              <small>▼</small>
-            </button>
-            <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
-          </div>
+        <div className="pnb-tb-right">
+          <span className="pnb-role-chip">
+            <span className="pnb-role-dot" />
+            Mitra Deepublish
+          </span>
         </div>
       </header>
 
@@ -198,13 +229,13 @@ export default function MitraPortal() {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <button
-                      onClick={() => showToast(`Mengunduh berkas naskah ${m.file_naskah_mentah}...`)}
+                      onClick={() => handleDownloadPrivateFile('naskah', m.file_naskah_mentah, m.id, 'Naskah Mentah')}
                       style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
                     >
                       Unduh Naskah ({m.file_naskah_mentah})
                     </button>
                     <button
-                      onClick={() => showToast(`Mengunduh dokumen MoU ${m.file_mou_ttd || 'MoU_Signed.pdf'}...`)}
+                      onClick={() => handleDownloadPrivateFile('mou', m.file_mou_ttd, m.id, 'MoU Bertanda Tangan')}
                       style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
                     >
                       Unduh MoU TTD
@@ -212,8 +243,10 @@ export default function MitraPortal() {
                     <button
                       onClick={() => {
                         setSelectedManuscript(m);
-                        setLayoutFileName(`Draft_Layout_${m.kode_referensi}_v1.pdf`);
-                        setCoverFileName(`Draft_Cover_${m.kode_referensi}_3D.jpg`);
+                        setLayoutFile(null);
+                        setCoverFile(null);
+                        setLayoutFileName('');
+                        setCoverFileName('');
                         setDraftModalOpen(true);
                       }}
                       style={{ background: '#10b981', color: '#fff', border: 0, padding: '7px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
@@ -277,8 +310,10 @@ export default function MitraPortal() {
                     <button
                       onClick={() => {
                         setSelectedManuscript(m);
-                        setLayoutFileName(m.file_draft_layout || `Draft_Layout_${m.kode_referensi}_v2.pdf`);
-                        setCoverFileName(m.file_draft_cover || `Draft_Cover_${m.kode_referensi}_v2.jpg`);
+                        setLayoutFile(null);
+                        setCoverFile(null);
+                        setLayoutFileName('');
+                        setCoverFileName('');
                         setDraftModalOpen(true);
                       }}
                       style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '6px 14px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
@@ -329,8 +364,10 @@ export default function MitraPortal() {
                     <button
                       onClick={() => {
                         setSelectedManuscript(m);
-                        setLayoutFileName(`Draft_Layout_${m.kode_referensi}_revFix.pdf`);
-                        setCoverFileName(`Draft_Cover_${m.kode_referensi}_revFix.jpg`);
+                        setLayoutFile(null);
+                        setCoverFile(null);
+                        setLayoutFileName('');
+                        setCoverFileName('');
                         setDraftModalOpen(true);
                       }}
                       style={{ background: '#dc2626', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
@@ -488,57 +525,69 @@ export default function MitraPortal() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '14px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Layout (.pdf):</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Layout (.pdf) *:</label>
                   <input
                     type="file"
                     accept=".pdf"
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) setLayoutFileName(f.name);
+                      const f = e.target.files?.[0] || null;
+                      setLayoutFile(f);
+                      setLayoutFileName(f ? f.name : '');
                     }}
-                    style={{ width: '100%', marginBottom: '6px', fontSize: '12px' }}
+                    style={{ width: '100%', marginBottom: '4px', fontSize: '12px' }}
                   />
-                  <input
-                    type="text"
-                    value={layoutFileName}
-                    onChange={(e) => setLayoutFileName(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
-                  />
+                  {layoutFileName && (
+                    <small style={{ color: '#16a34a', fontWeight: '600' }}>Terpilih: {layoutFileName}</small>
+                  )}
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Cover (.jpg / .png):</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Cover (.jpg / .png) *:</label>
                   <input
                     type="file"
-                    accept=".jpg,.jpeg,.png,.webp"
+                    accept=".jpg,.jpeg,.png"
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) setCoverFileName(f.name);
+                      const f = e.target.files?.[0] || null;
+                      setCoverFile(f);
+                      setCoverFileName(f ? f.name : '');
                     }}
-                    style={{ width: '100%', marginBottom: '6px', fontSize: '12px' }}
+                    style={{ width: '100%', marginBottom: '4px', fontSize: '12px' }}
                   />
-                  <input
-                    type="text"
-                    value={coverFileName}
-                    onChange={(e) => setCoverFileName(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
-                  />
+                  {coverFileName && (
+                    <small style={{ color: '#16a34a', fontWeight: '600' }}>Terpilih: {coverFileName}</small>
+                  )}
                 </div>
               </div>
             </div>
             <div className="modal-ft">
-              <button className="btn-sec" onClick={() => setDraftModalOpen(false)}>Batal</button>
+              <button className="btn-sec" disabled={isUploadingDraft} onClick={() => setDraftModalOpen(false)}>Batal</button>
               <button
                 className="btn-pri"
-                onClick={() => {
-                  uploadDraftProduction(selectedManuscript.id, {
-                    draftLayout: layoutFileName,
-                    draftCover: coverFileName
-                  });
-                  setDraftModalOpen(false);
-                  setSelectedManuscript(null);
+                disabled={isUploadingDraft}
+                onClick={async () => {
+                  if (!layoutFile || !coverFile) {
+                    showToast('Harap pilih file Draft Layout (.pdf) dan Draft Cover (.jpg/.png) terlebih dahulu.');
+                    return;
+                  }
+                  setIsUploadingDraft(true);
+                  try {
+                    await uploadDraftProduction(selectedManuscript.id, {
+                      draftLayout: layoutFile,
+                      draftCover: coverFile
+                    });
+                    setDraftModalOpen(false);
+                    setSelectedManuscript(null);
+                    setLayoutFile(null);
+                    setCoverFile(null);
+                    setLayoutFileName('');
+                    setCoverFileName('');
+                  } catch (err) {
+                    showToast(err.message || 'Gagal mengunggah draft layout & cover.');
+                  } finally {
+                    setIsUploadingDraft(false);
+                  }
                 }}
               >
-                Kirim Draft &amp; Kirim Email Notifikasi
+                {isUploadingDraft ? 'Mengunggah Draft...' : 'Kirim Draft & Kirim Email Notifikasi'}
               </button>
             </div>
           </div>

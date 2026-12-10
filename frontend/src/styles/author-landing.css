@@ -346,9 +346,14 @@ html {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  background: linear-gradient(135deg, #1e3a8a, #14246b 55%, #0c1a52);
-  background-size: 200% 200%;
-  animation: bg 12s ease infinite;
+  background-color: #0f2167;
+  background-image:
+    radial-gradient(circle at 82% 28%, rgba(251, 192, 45, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 18% 78%, rgba(59, 130, 246, 0.18) 0%, transparent 48%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(135deg, #1e3a8a 0%, #14246b 55%, #0c1a52 100%);
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px, 100% 100%;
   color: #fff;
   padding: clamp(60px, 8vw, 100px) 0;
   position: relative;
@@ -357,6 +362,8 @@ html {
 
 .landing-shell .hero > .wrap {
   width: 100%;
+  position: relative;
+  z-index: 1;
 }
 
 .landing-shell .hero::before,

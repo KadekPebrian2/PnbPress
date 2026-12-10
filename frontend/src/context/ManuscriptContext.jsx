@@ -106,7 +106,7 @@ export function ManuscriptProvider({ children }) {
     notify('Naskah Perbaikan Terkirim', 'Berkas naskah terbaru telah diunggah untuk diperiksa ulang Admin.', 'success');
   };
 
-  // 3. Penulis Mengunggah MoU Bertanda Tangan (FR-06 -> backend: file_mou_ttd)
+  // 3. Penulis Mengunggah MoU Bertanda Tangan (FR-06 -> dikirim ke Admin PNB dulu)
   const uploadSignedMou = async (id, fileOrName) => {
     const formData = new FormData();
     if (fileOrName instanceof File) {
@@ -114,7 +114,14 @@ export function ManuscriptProvider({ children }) {
     }
     await api.uploadSignedMou(id, formData);
     await refreshManuscripts();
-    notify('MoU Diterima', 'Naskah masuk ke antrean review & produksi PNB Press.', 'success');
+    notify('MoU Terkirim ke Admin PNB', 'MoU bertanda tangan menunggu verifikasi Admin PNB sebelum diteruskan ke produksi.', 'success');
+  };
+
+  // 3b. Admin PNB Verifikasi MoU Bertanda Tangan & Teruskan ke Mitra Deepublish
+  const forwardMouToMitra = async (id) => {
+    await api.forwardMouToMitra(id);
+    await refreshManuscripts();
+    notify('Diteruskan ke Mitra', 'MoU terverifikasi. Naskah berhasil diteruskan ke antrean produksi Mitra Deepublish.', 'success');
   };
 
   // 4. Mitra Unggah Draft Layout & Cover (FR-07 -> backend: file_draft_layout & file_draft_cover)
@@ -197,6 +204,7 @@ export function ManuscriptProvider({ children }) {
         requestInitialRevision,
         reuploadInitialNaskah,
         uploadSignedMou,
+        forwardMouToMitra,
         uploadDraftProduction,
         submitRevisionNotes,
         accDraft,
