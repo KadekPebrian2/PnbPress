@@ -371,6 +371,74 @@ async def approve_and_upload_mou(
     db.refresh(naskah)
     return _serialize_naskah(naskah, current_user.role)
 
+@router.post("/{naskah_id}/request-initial-revision")
+def request_initial_revision(
+    naskah_id: str,
+    payload: RevisiNoteRequest,
+    current_user: User = Depends(require_roles("admin_pnb")),
+    db: Session = Depends(get_db),
+):
+    """FR-05: Admin PNB meminta perbaikan kelayakan awal & menyimpan catatan ke naskah."""
+    naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
+    if not naskah:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
+
+    catatan = payload.catatan_revisi.strip()
+    naskah.catatan_penolakan = catatan
+
+    audit = RiwayatStatusNaskah(
+        id_naskah=naskah.id,
+        status_sebelumnya=naskah.status,
+        status_baru=naskah.status,
+        diubah_oleh=current_user.id,
+        keterangan=f"Admin PNB meminta perbaikan berkas awal: {catatan}",
+    )
+    db.add(audit)
+    db.commit()
+    db.refresh(naskah)
+    return _serialize_naskah(naskah, current_user.role)
+
+
+@router.post("/{naskah_id}/reupload-initial")
+async def reupload_initial_naskah(
+    naskah_id: str,
+    background_tasks: BackgroundTasks,
+    file_naskah: UploadFile = File(...),
+    current_user: User = Depends(require_roles("penulis")),
+    db: Session = Depends(get_db),
+):
+    """FR-05: Penulis mengunggah ulang file naskah mentah setelah memperbaiki catatan Admin."""
+    naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
+    if not naskah:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
+    if naskah.id_penulis != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bukan pemilik naskah.")
+
+    saved_filename = await save_upload_file(
+        file_naskah,
+        folder="naskah",
+        prefix=naskah.kode_referensi,
+        overwrite_existing=naskah.file_naskah_mentah,
+    )
+    naskah.file_naskah_mentah = saved_filename
+    naskah.catatan_penolakan = None
+    naskah.ai_catatan = "Evaluasi ulang otomatis AI sedang berjalan setelah perbaikan berkas..."
+
+    audit = RiwayatStatusNaskah(
+        id_naskah=naskah.id,
+        status_sebelumnya=naskah.status,
+        status_baru=naskah.status,
+        diubah_oleh=current_user.id,
+        keterangan=f"Penulis mengunggah ulang berkas naskah perbaikan ({saved_filename}).",
+    )
+    db.add(audit)
+    db.commit()
+    db.refresh(naskah)
+
+    stored_path = str(settings.LOCAL_STORAGE_DIR / "private" / "naskah" / saved_filename)
+    background_tasks.add_task(run_ai_evaluation_background, naskah.id, stored_path)
+
+    return _serialize_naskah(naskah, current_user.role)
 
 @router.post("/{naskah_id}/upload-mou-signed")
 async def upload_signed_mou(

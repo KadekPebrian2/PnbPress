@@ -44,7 +44,7 @@ export function ManuscriptProvider({ children }) {
     refreshManuscripts();
   }, [refreshManuscripts]);
 
-  // 1. Submit Naskah Baru (Penulis)
+  // 1. Submit Naskah Baru (FR-03 -> backend: file_naskah & anggota_penulis_json)
   const submitManuscript = async (payload) => {
     let formData;
     if (payload instanceof FormData) {
@@ -59,11 +59,11 @@ export function ManuscriptProvider({ children }) {
       formData.append('nomor_identitas_penulis', payload.nomor_identitas_penulis || '-');
       formData.append('no_wa_penulis', payload.no_wa_penulis || '-');
       formData.append('tipe_penulis', payload.tipe_penulis || 'tunggal');
-      formData.append('anggota_penulis', JSON.stringify(payload.anggota_penulis || []));
-      if (payload.file instanceof File) {
-        formData.append('file', payload.file);
-      } else if (payload.file_naskah instanceof File) {
-        formData.append('file', payload.file_naskah);
+      formData.append('anggota_penulis_json', JSON.stringify(payload.anggota_penulis || []));
+
+      const fileObj = payload.file_naskah instanceof File ? payload.file_naskah : payload.file;
+      if (fileObj instanceof File) {
+        formData.append('file_naskah', fileObj);
       }
     }
 
@@ -77,40 +77,51 @@ export function ManuscriptProvider({ children }) {
     return created;
   };
 
-  // 2. Admin Menyetujui & Unggah MoU
+  // 2. Admin Menyetujui & Unggah MoU (FR-05 -> backend: file_mou)
   const approveAndUploadMou = async (id, fileOrName) => {
     const formData = new FormData();
     if (fileOrName instanceof File) {
-      formData.append('file', fileOrName);
+      formData.append('file_mou', fileOrName);
     }
     await api.approveAndUploadMou(id, formData);
     await refreshManuscripts();
     notify('MoU Berhasil Diunggah', 'Status naskah beralih ke "Menunggu MoU Penulis"', 'info');
   };
 
-  // 2b. Admin Meminta Revisi Kelayakan Awal
+  // 2b. Admin Meminta Revisi Kelayakan Awal (FR-05 -> /naskah/{id}/request-initial-revision)
   const requestInitialRevision = async (id, catatan) => {
-    await api.requestRevision(id, catatan);
+    await api.requestInitialRevision(id, catatan);
     await refreshManuscripts();
     notify('Catatan Revisi Awal Dikirim', 'Penulis telah menerima catatan perbaikan kelayakan awal.', 'warning');
   };
 
-  // 3. Penulis Mengunggah MoU Bertanda Tangan
+  // 2c. Penulis Mengunggah Ulang Naskah Perbaikan Awal (FR-05 -> /naskah/{id}/reupload-initial)
+  const reuploadInitialNaskah = async (id, file) => {
+    const formData = new FormData();
+    if (file instanceof File) {
+      formData.append('file_naskah', file);
+    }
+    await api.reuploadInitialNaskah(id, formData);
+    await refreshManuscripts();
+    notify('Naskah Perbaikan Terkirim', 'Berkas naskah terbaru telah diunggah untuk diperiksa ulang Admin.', 'success');
+  };
+
+  // 3. Penulis Mengunggah MoU Bertanda Tangan (FR-06 -> backend: file_mou_ttd)
   const uploadSignedMou = async (id, fileOrName) => {
     const formData = new FormData();
     if (fileOrName instanceof File) {
-      formData.append('file', fileOrName);
+      formData.append('file_mou_ttd', fileOrName);
     }
     await api.uploadSignedMou(id, formData);
     await refreshManuscripts();
     notify('MoU Diterima', 'Naskah masuk ke antrean review & produksi PNB Press.', 'success');
   };
 
-  // 4. Mitra Unggah Draft Layout & Cover
+  // 4. Mitra Unggah Draft Layout & Cover (FR-07 -> backend: file_draft_layout & file_draft_cover)
   const uploadDraftProduction = async (id, { draftLayout, draftCover }) => {
     const formData = new FormData();
-    if (draftLayout instanceof File) formData.append('draft_layout', draftLayout);
-    if (draftCover instanceof File) formData.append('draft_cover', draftCover);
+    if (draftLayout instanceof File) formData.append('file_draft_layout', draftLayout);
+    if (draftCover instanceof File) formData.append('file_draft_cover', draftCover);
     await api.uploadDraftProduction(id, formData);
     await refreshManuscripts();
     notify(
@@ -134,11 +145,11 @@ export function ManuscriptProvider({ children }) {
     notify('Draft Disetujui (ACC)', 'Silakan lakukan transfer & unggah bukti pembayaran administrasi.', 'success');
   };
 
-  // 7. Penulis Mengunggah Bukti Pembayaran Administrasi
+  // 7. Penulis Mengunggah Bukti Pembayaran Administrasi (FR-10 -> backend: file_bukti_bayar)
   const uploadPaymentReceipt = async (id, fileOrName) => {
     const formData = new FormData();
     if (fileOrName instanceof File) {
-      formData.append('file', fileOrName);
+      formData.append('file_bukti_bayar', fileOrName);
     }
     await api.uploadPaymentReceipt(id, formData);
     await refreshManuscripts();
@@ -184,6 +195,7 @@ export function ManuscriptProvider({ children }) {
         submitManuscript,
         approveAndUploadMou,
         requestInitialRevision,
+        reuploadInitialNaskah,
         uploadSignedMou,
         uploadDraftProduction,
         submitRevisionNotes,
@@ -209,6 +221,7 @@ export function ManuscriptProvider({ children }) {
   );
 }
 
+// Custom hook to use the ManuscriptContext
 export function useManuscripts() {
   return useContext(ManuscriptContext);
 }
