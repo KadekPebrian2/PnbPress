@@ -221,7 +221,7 @@ export function ManuscriptProvider({ children }) {
   );
 }
 
-
+// Custom hook to use the ManuscriptContext
 export function useManuscripts() {
   return useContext(ManuscriptContext);
 }
