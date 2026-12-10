@@ -28,6 +28,7 @@ export const KATEGORI_BUKU = [
 export const STATUS_NASKAH = {
   MENUNGGU_PENGECEKAN_AWAL: 'Menunggu Pengecekan Awal',
   MENUNGGU_MOU_PENULIS: 'Menunggu MoU Penulis',
+  MENUNGGU_VERIFIKASI_MOU_ADMIN: 'Menunggu Verifikasi MoU Admin',
   MOU_DITERIMA_MENUNGGU_REVIEW: 'MoU Diterima, Menunggu Review',
   MENUNGGU_FEEDBACK_PENULIS: 'Menunggu Feedback Penulis',
   REVISI_DRAFT: 'Revisi Draft',
@@ -37,14 +38,15 @@ export const STATUS_NASKAH = {
 };
 
 export const STATUS_STEPS = [
-  { key: STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL, num: 1, label: 'Pengecekan AI', short: 'Cek Awal' },
+  { key: STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL, num: 1, label: 'Pengecekan Awal', short: 'Cek Awal' },
   { key: STATUS_NASKAH.MENUNGGU_MOU_PENULIS, num: 2, label: 'MoU Penulis', short: 'Unggah MoU' },
-  { key: STATUS_NASKAH.MOU_DITERIMA_MENUNGGU_REVIEW, num: 3, label: 'Antrean Mitra', short: 'Mitra Review' },
-  { key: STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS, num: 4, label: 'Feedback Draft', short: 'Draft Layout/Cover' },
-  { key: STATUS_NASKAH.REVISI_DRAFT, num: 5, label: 'Revisi Draft', short: 'Perbaikan Draft' },
-  { key: STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI, num: 6, label: 'Biaya Administrasi', short: 'Pembayaran' },
-  { key: STATUS_NASKAH.PROSES_PENGAJUAN_ISBN, num: 7, label: 'Pengajuan ISBN', short: 'Katalog & ISBN' },
-  { key: STATUS_NASKAH.SELESAI_SIAP_TERBIT, num: 8, label: 'Selesai Terbit', short: 'Siap Beli' },
+  { key: STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN, num: 3, label: 'Verifikasi MoU Admin', short: 'Cek MoU Admin' },
+  { key: STATUS_NASKAH.MOU_DITERIMA_MENUNGGU_REVIEW, num: 4, label: 'Antrean Produksi', short: 'Review Produksi' },
+  { key: STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS, num: 5, label: 'Feedback Draft', short: 'Draft Layout/Cover' },
+  { key: STATUS_NASKAH.REVISI_DRAFT, num: 6, label: 'Revisi Draft', short: 'Perbaikan Draft' },
+  { key: STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI, num: 7, label: 'Biaya Administrasi', short: 'Pembayaran' },
+  { key: STATUS_NASKAH.PROSES_PENGAJUAN_ISBN, num: 8, label: 'Pengajuan ISBN', short: 'Katalog & ISBN' },
+  { key: STATUS_NASKAH.SELESAI_SIAP_TERBIT, num: 9, label: 'Selesai Terbit', short: 'Siap Beli' },
 ];
 
 export const INITIAL_MANUSCRIPTS = [

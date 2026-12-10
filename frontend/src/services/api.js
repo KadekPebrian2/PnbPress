@@ -35,7 +35,15 @@ async function request(path, options = {}) {
     let errMsg = `HTTP ${res.status}`;
     try {
       const data = await res.json();
-      errMsg = data.detail || data.message || errMsg;
+      if (Array.isArray(data.detail)) {
+        errMsg = data.detail
+          .map((e) => `${e.loc ? e.loc[e.loc.length - 1] + ': ' : ''}${e.msg}`)
+          .join(' | ');
+      } else if (typeof data.detail === 'string') {
+        errMsg = data.detail;
+      } else if (data.message) {
+        errMsg = data.message;
+      }
     } catch {
       // ignore json parse failure
     }
@@ -76,6 +84,8 @@ export const api = {
     request(`/naskah/${id}/approve-mou`, { method: 'POST', body: formData }),
   uploadSignedMou: (id, formData) =>
     request(`/naskah/${id}/upload-mou-signed`, { method: 'POST', body: formData }),
+  forwardMouToMitra: (id) =>
+    request(`/naskah/${id}/forward-to-mitra`, { method: 'POST' }),
   uploadDraftProduction: (id, formData) =>
     request(`/naskah/${id}/upload-draft`, { method: 'POST', body: formData }),
   requestRevision: (id, catatan_revisi) =>
@@ -101,6 +111,18 @@ export const api = {
     request(`/naskah/${id}/input-isbn`, {
       method: 'POST',
       body: JSON.stringify({ isbn }),
+    }),
+
+  requestInitialRevision: (id, catatan_revisi) =>
+    request(`/naskah/${id}/request-initial-revision`, {
+      method: 'POST',
+      body: JSON.stringify({ catatan_revisi }),
+    }),
+
+  reuploadInitialNaskah: (id, formData) =>
+    request(`/naskah/${id}/reupload-initial`, {
+      method: 'POST',
+      body: formData,
     }),
 
   // Signed URL Dokumen Privat (Sec 5.4)

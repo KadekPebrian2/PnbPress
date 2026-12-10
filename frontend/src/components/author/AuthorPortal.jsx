@@ -47,6 +47,7 @@ export default function AuthorPortal() {
     manuscripts,
     loading,
     submitManuscript,
+    reuploadInitialNaskah,
     uploadSignedMou,
     submitRevisionNotes,
     accDraft,
@@ -87,15 +88,16 @@ export default function AuthorPortal() {
   const [catatanRevisiText, setCatatanRevisiText] = useState('');
   const [mouUploadModalOpen, setMouUploadModalOpen] = useState(false);
   const [selectedMouFile, setSelectedMouFile] = useState(null);
-  const [mouFilter, setMouFilter] = useState('all'); // 'all' | 'download' | 'upload' | 'done'
+  const [mouFilter, setMouFilter] = useState('all');
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedPaymentFile, setSelectedPaymentFile] = useState(null);
   const [previewDraftModal, setPreviewDraftModal] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [reuploadModalOpen, setReuploadModalOpen] = useState(false);
+  const [selectedReuploadFile, setSelectedReuploadFile] = useState(null);
 
   const mainRef = useRef(null);
 
-  // Sinkronkan modal detail bila data naskah diperbarui dari server
   useEffect(() => {
     if (activeDetailNaskah) {
       const updated = manuscripts.find((item) => item.id === activeDetailNaskah.id);
@@ -121,6 +123,20 @@ export default function AuthorPortal() {
   };
 
   // Co-Author Handlers
+  const handleTipePenulisChange = (val) => {
+    setTipePenulis(val);
+    if (val === 'tim' && anggotaTim.length === 0) {
+      setAnggotaTim([
+        {
+          nama_anggota: '',
+          id_jurusan: 1,
+          kategori_anggota: 'dosen',
+          nomor_identitas: ''
+        }
+      ]);
+    }
+  };
+
   const addAnggotaTim = () => {
     setAnggotaTim((prev) => [
       ...prev,
@@ -151,19 +167,34 @@ export default function AuthorPortal() {
       showToast(`Dokumen ${fallbackLabel} belum tersedia.`);
       return;
     }
+    const folderMap = {
+      mou_admin: 'mou',
+      mou_ttd: 'mou',
+      draft_layout: 'draft',
+      draft_cover: 'draft',
+    };
+    const normalizedFolder = folderMap[folder] || folder;
     try {
       const cleanName = filename.split('/').pop();
-      const res = await api.getSignedUrl(folder, cleanName, naskahId);
+      const res = await api.getSignedUrl(normalizedFolder, cleanName, naskahId);
       const targetUrl = res?.signed_url || res?.url;
       if (targetUrl) {
         const fullUrl = targetUrl.startsWith('http')
           ? targetUrl
           : `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '')}${targetUrl}`;
-        window.open(fullUrl, '_blank', 'noopener,noreferrer');
+        const link = document.createElement('a');
+        link.href = fullUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.download = cleanName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
         return;
       }
-    } catch {
-      // Fallback informasi nama file jika storage lokal
+    } catch (err) {
+      showToast(err.message || `Gagal mengunduh ${fallbackLabel}.`);
+      return;
     }
     showToast(`Membuka berkas: ${filename}`);
   };
@@ -179,6 +210,19 @@ export default function AuthorPortal() {
       showToast('Mohon unggah file naskah (.docx atau .pdf) terlebih dahulu.');
       return;
     }
+    if (tipePenulis === 'tim') {
+      if (anggotaTim.length === 0) {
+        showToast('Tambahkan minimal 1 anggota penulis untuk skema Tim / Co-Author.');
+        return;
+      }
+      const incompleteMember = anggotaTim.find(
+        (ang) => !ang.nama_anggota.trim() || !ang.nomor_identitas.trim()
+      );
+      if (incompleteMember) {
+        showToast('Mohon lengkapi nama dan nomor identitas seluruh anggota tim penulis.');
+        return;
+      }
+    }
 
     setIsSubmitting(true);
     setAiProcessingModal({
@@ -187,6 +231,17 @@ export default function AuthorPortal() {
     });
 
     try {
+      const formattedMembers =
+        tipePenulis === 'tim'
+          ? anggotaTim.map((ang, idx) => ({
+              nama_anggota: ang.nama_anggota.trim(),
+              id_jurusan: Number(ang.id_jurusan) || 1,
+              kategori_anggota: ang.kategori_anggota || 'dosen',
+              nomor_identitas: ang.nomor_identitas.trim(),
+              urutan_penulis: idx + 2
+            }))
+          : [];
+
       const result = await submitManuscript({
         judul: judul.trim(),
         deskripsi: deskripsi.trim(),
@@ -197,7 +252,7 @@ export default function AuthorPortal() {
         nomor_identitas_penulis: nipPenulis.trim() || '-',
         no_wa_penulis: noWaPenulis.trim() || '-',
         tipe_penulis: tipePenulis,
-        anggota_penulis: tipePenulis === 'tim' ? anggotaTim : [],
+        anggota_penulis: formattedMembers,
         file: naskahFile,
         file_naskah: naskahFile,
         halamanEstimasi: estimasiHalaman
@@ -205,6 +260,7 @@ export default function AuthorPortal() {
 
       setJudul('');
       setDeskripsi('');
+      setTipePenulis('tunggal');
       setAnggotaTim([]);
       setNaskahFile(null);
       if (result) setActiveDetailNaskah(result);
@@ -231,6 +287,25 @@ export default function AuthorPortal() {
       setSelectedMouFile(null);
     } catch (err) {
       showToast(err.message || 'Gagal mengunggah dokumen MoU.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Handler Unggah Ulang Naskah Perbaikan Awal (setelah catatan Admin)
+  const handleConfirmReuploadInitial = async (e) => {
+    e.preventDefault();
+    if (!activeDetailNaskah || !selectedReuploadFile) {
+      showToast('Pilih berkas naskah perbaikan (.docx atau .pdf) terlebih dahulu.');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await reuploadInitialNaskah(activeDetailNaskah.id, selectedReuploadFile);
+      setReuploadModalOpen(false);
+      setSelectedReuploadFile(null);
+    } catch (err) {
+      showToast(err.message || 'Gagal mengunggah ulang naskah perbaikan.');
     } finally {
       setActionLoading(false);
     }
@@ -285,10 +360,8 @@ export default function AuthorPortal() {
     return matchStatus && matchQuery;
   });
 
-  // Department helper
   const getJurusanNama = (id) => JURUSAN_LIST.find((j) => j.id === Number(id))?.nama || 'Umum';
 
-  // Status Badge Class Helper
   const getStatusBadgeClass = (status) => {
     switch (status) {
       case STATUS_NASKAH.SELESAI_SIAP_TERBIT:
@@ -306,13 +379,11 @@ export default function AuthorPortal() {
     }
   };
 
-  // Counts
   const totalCount = authorManuscripts.length;
   const publishedCount = authorManuscripts.filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT).length;
   const inProgressCount = totalCount - publishedCount;
   const needFeedbackCount = authorManuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS).length;
 
-  // Filter khusus Tab MoU
   const mouManuscripts = authorManuscripts.filter((m) => {
     if (mouFilter === 'download') return m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS && Boolean(m.file_mou_admin);
     if (mouFilter === 'upload') return m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS;
@@ -324,7 +395,6 @@ export default function AuthorPortal() {
     );
   });
 
-  // Filter khusus Tab Tinjauan Draft
   const draftManuscripts = authorManuscripts.filter(
     (m) =>
       m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS ||
@@ -333,7 +403,6 @@ export default function AuthorPortal() {
       Boolean(m.file_draft_cover)
   );
 
-  // Filter khusus Tab Administrasi & Bayar
   const paymentManuscripts = authorManuscripts.filter(
     (m) =>
       m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI ||
@@ -342,7 +411,6 @@ export default function AuthorPortal() {
       Boolean(m.file_bukti_bayar)
   );
 
-  // Filter khusus Tab Buku Terbit
   const publishedManuscripts = authorManuscripts.filter(
     (m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published
   );
@@ -351,26 +419,16 @@ export default function AuthorPortal() {
     <div className="author-shell">
       {/* SIDEBAR */}
       <aside className={`as ${drawerOpen ? 'open' : ''}`}>
-        <div className="as-hd">
-          <div className="br-wrap" onClick={() => setViewPublicLanding(true)} title="Ke Website Publik" style={{ cursor: 'pointer' }}>
-            <PnbEmblem size={38} className="pnb-logo-sq" />
-            <div>
-              <b>PNB PRESS</b>
-              <small>Author Portal</small>
-            </div>
+        <div className="as-hd" style={{ justifyContent: 'center', position: 'relative' }}>
+          <div
+            className="br-wrap"
+            onClick={() => setViewPublicLanding(true)}
+            title="Ke Website Publik"
+            style={{ cursor: 'pointer', justifyContent: 'center', width: '100%' }}
+          >
+            <PnbEmblem height={62} className="pnb-logo-sq" />
           </div>
-          <button className="c-btn" onClick={() => setDrawerOpen(false)} aria-label="Tutup menu">✕</button>
-        </div>
-
-        <div className="as-user">
-          <div className="u-av" style={{ background: '#1e3a8a', color: '#fff' }}>
-            {currentUser?.avatar || 'PN'}
-          </div>
-          <div className="u-meta">
-            <b>{currentUser?.name || 'Penulis PNB Press'}</b>
-            <small>{currentUser?.email || currentUser?.dept || 'Penulis Mandiri'}</small>
-            <span className="u-role-pill">{currentUser?.dept || 'Penulis PNB Press'}</span>
-          </div>
+          <button className="c-btn" onClick={() => setDrawerOpen(false)} aria-label="Tutup menu" style={{ position: 'absolute', right: '14px' }}>✕</button>
         </div>
 
         <nav className="as-nav">
@@ -398,47 +456,62 @@ export default function AuthorPortal() {
           ))}
         </nav>
 
-        <div className="as-foot">
-          <button className="as-out" onClick={() => setViewPublicLanding(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            <span>Website Publik</span>
+        <div style={{ marginTop: 'auto', padding: '12px 14px', borderTop: '1px solid rgba(255,255,255,0.1)', position: 'relative' }}>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => setProfileOpen((o) => !o)}
+            aria-haspopup="true"
+            aria-expanded={profileOpen}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.16)',
+              color: '#fff',
+              padding: '8px 10px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: '600',
+              textAlign: 'left'
+            }}
+          >
+            <div className="av-sm" style={{ flexShrink: 0 }}>{currentUser?.avatar || 'PN'}</div>
+            <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.35 }}>
+              {currentUser?.name || 'Penulis PNB Press'}
+            </span>
+            <small style={{ opacity: 0.75, flexShrink: 0 }}>▲</small>
           </button>
-          <button className="as-out logout" onClick={logout} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            <span>Keluar</span>
-          </button>
+          <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} placement="bottom-left" />
         </div>
       </aside>
 
       {/* MAIN CONTAINER */}
       <div className="main-wrap" ref={mainRef}>
         {/* TOPBAR */}
-        <header className="topbar">
-          <div className="tb-left">
+        <header className="topbar pnb-topbar">
+          <div className="pnb-tb-left">
             <button className="ham-btn" onClick={() => setDrawerOpen(true)} aria-label="Buka navigasi">☰</button>
-            <div className="tb-title">
+            <span className="pnb-tb-accent" aria-hidden="true" />
+            <div className="pnb-tb-text">
               <h2>{navItems.find((n) => n[0] === activeTab)?.[1] || 'Author Portal'}</h2>
-              <small>Sistem Informasi Penerbitan Buku & Katalog Digital</small>
+              <small>Sistem Informasi Penerbitan Buku &amp; Katalog Digital</small>
             </div>
           </div>
 
-          <div className="tb-right">
-            <button className="pub-btn" onClick={() => setViewPublicLanding(true)}>
-              <span>Katalog Publik</span> ↗
+          <div className="pnb-tb-right">
+            <span className="pnb-role-chip">
+              <span className="pnb-role-dot" />
+              Portal Penulis
+            </span>
+            <button className="pnb-pub-pill" onClick={() => setViewPublicLanding(true)}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span>Katalog Publik</span>
+              <span aria-hidden="true">↗</span>
             </button>
-            <div className="profile-btn-wrap" style={{ position: 'relative' }}>
-              <button
-                className="profile-btn"
-                onClick={() => setProfileOpen((o) => !o)}
-                aria-haspopup="true"
-                aria-expanded={profileOpen}
-              >
-                <div className="av-sm">{currentUser?.avatar || 'PN'}</div>
-                <span>{currentUser?.name?.split(' ')[0] || 'Penulis'}</span>
-                <small>▼</small>
-              </button>
-              <ProfileMenu open={profileOpen} onClose={() => setProfileOpen(false)} />
-            </div>
           </div>
         </header>
 
@@ -526,7 +599,6 @@ export default function AuthorPortal() {
                         <th>Kode Ref</th>
                         <th>Judul Naskah</th>
                         <th>Kategori</th>
-                        <th>Hasil AI</th>
                         <th>Status Alur</th>
                         <th>Aksi</th>
                       </tr>
@@ -534,13 +606,13 @@ export default function AuthorPortal() {
                     <tbody>
                       {loading ? (
                         <tr>
-                          <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                          <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                             Memuat data naskah dari database...
                           </td>
                         </tr>
                       ) : manuscripts.length === 0 ? (
                         <tr>
-                          <td colSpan={6} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                          <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                             Belum ada naskah terdaftar untuk akun ini. Klik <b>+ Ajukan Naskah Baru</b> untuk mulai mengirim naskah.
                           </td>
                         </tr>
@@ -553,14 +625,13 @@ export default function AuthorPortal() {
                               <small className="tbl-sub">
                                 {getJurusanNama(m.id_jurusan)} · {m.tipe_penulis === 'tim' ? `Tim (${(m.anggota_penulis?.length || 0) + 1} Penulis)` : 'Penulis Tunggal'}
                               </small>
+                              {m.catatan_penolakan && (
+                                <div style={{ marginTop: '4px', fontSize: '11.5px', color: '#dc2626', fontWeight: 600 }}>
+                                  ⚠ Ada catatan perbaikan dari Admin
+                                </div>
+                              )}
                             </td>
                             <td><span className="tbl-cat">{m.kategori_buku}</span></td>
-                            <td>
-                              <div className="ai-score-pill" title={m.ai_catatan}>
-                                <span>Skor AI: {m.ai_skor_fuzzy ?? '-'}/100</span>
-                                <small>Struktur: {m.ai_skor_struktur ?? '-'}%</small>
-                              </div>
-                            </td>
                             <td>
                               <span className={`status-pill ${getStatusBadgeClass(m.status)}`}>
                                 {m.status}
@@ -651,31 +722,35 @@ export default function AuthorPortal() {
                     {/* Co-Authors Info */}
                     {m.tipe_penulis === 'tim' && m.anggota_penulis?.length > 0 && (
                       <div className="mc-team">
-                        <small><b>Penulis Bersama:</b> {m.nama_penulis_utama}, {m.anggota_penulis.map((a) => a.nama_anggota).join(', ')}</small>
+                        <small>
+                          <b>Penulis Bersama:</b> {m.nama_penulis_utama},{' '}
+                          {m.anggota_penulis.map((a) => a.nama_anggota).join(', ')}
+                        </small>
                       </div>
                     )}
 
-                    {/* AI Scoring Box (FR-04) */}
-                    <div className="mc-ai-box">
-                      <div className="ai-metric">
-                        <small>Jumlah Halaman</small>
-                        <b>{m.ai_jumlah_halaman ?? '-'} Hal</b>
+                    {/* Catatan Perbaikan Berkas Awal dari Admin */}
+                    {m.catatan_penolakan && (
+                      <div
+                        style={{
+                          margin: '10px 0 12px',
+                          padding: '12px 14px',
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          borderLeft: '4px solid #dc2626',
+                          borderRadius: '8px',
+                          fontSize: '13px',
+                          color: '#991b1b'
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, marginBottom: '4px' }}>
+                          ⚠ Permintaan Perbaikan Berkas Awal dari Admin PNB Press:
+                        </div>
+                        <div style={{ color: '#7f1d1d', lineHeight: 1.5 }}>{m.catatan_penolakan}</div>
                       </div>
-                      <div className="ai-metric">
-                        <small>Kelengkapan Struktur</small>
-                        <b>{m.ai_skor_struktur ?? '-'}%</b>
-                      </div>
-                      <div className="ai-metric">
-                        <small>Kemiripan / Similarity</small>
-                        <b>{m.ai_skor_kemiripan ?? '-'}%</b>
-                      </div>
-                      <div className="ai-metric highlight">
-                        <small>Skor Fuzzy Sugeno</small>
-                        <b>{m.ai_skor_fuzzy ?? '-'}/100</b>
-                      </div>
-                    </div>
+                    )}
 
-                    {/* Progress Tracker (8 Status PRD) */}
+                    {/* Progress Tracker (Alur Penerbitan PRD) */}
                     <div className="mc-stepper">
                       {STATUS_STEPS.map((step, idx) => {
                         const currentIdx = STATUS_STEPS.findIndex((s) => s.key === m.status);
@@ -695,12 +770,26 @@ export default function AuthorPortal() {
 
                     {/* Contextual Action Buttons based on status */}
                     <div className="mc-footer">
-                      {/* Step 2: Menunggu MoU Penulis */}
+                      {m.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL && m.catatan_penolakan && (
+                        <div className="action-row">
+                          <button
+                            className="btn-action-warn"
+                            onClick={() => {
+                              setActiveDetailNaskah(m);
+                              setSelectedReuploadFile(null);
+                              setReuploadModalOpen(true);
+                            }}
+                          >
+                            ⬆ Unggah Ulang Naskah Perbaikan
+                          </button>
+                        </div>
+                      )}
+
                       {m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS && (
                         <div className="action-row">
                           <button
                             className="btn-action-pri"
-                            onClick={() => handleOpenPrivateDoc('mou_admin', m.file_mou_admin, m.id, 'Template MoU')}
+                            onClick={() => handleOpenPrivateDoc('mou', m.file_mou_admin, m.id, 'Template MoU')}
                           >
                             ⬇ Unduh Template MoU
                           </button>
@@ -717,7 +806,6 @@ export default function AuthorPortal() {
                         </div>
                       )}
 
-                      {/* Step 4: Menunggu Feedback Penulis */}
                       {m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS && (
                         <div className="action-row">
                           <button
@@ -745,7 +833,6 @@ export default function AuthorPortal() {
                         </div>
                       )}
 
-                      {/* Step 6: Menunggu Pembayaran Administrasi */}
                       {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && (
                         <div className="action-row">
                           <button
@@ -761,7 +848,6 @@ export default function AuthorPortal() {
                         </div>
                       )}
 
-                      {/* Step 8: Selesai */}
                       {m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT && (
                         <div className="action-row">
                           <span className="isbn-badge">ISBN: {m.isbn}</span>
@@ -914,7 +1000,7 @@ export default function AuthorPortal() {
                       </div>
                       <div className="form-group">
                         <label>Skema Kepenulisan *</label>
-                        <select value={tipePenulis} onChange={(e) => setTipePenulis(e.target.value)}>
+                        <select value={tipePenulis} onChange={(e) => handleTipePenulisChange(e.target.value)}>
                           <option value="tunggal">Penulis Tunggal</option>
                           <option value="tim">Tim / Co-Author</option>
                         </select>
@@ -922,42 +1008,149 @@ export default function AuthorPortal() {
                     </div>
 
                     {tipePenulis === 'tim' && (
-                      <div style={{ marginTop: '14px', padding: '14px', background: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                          <b>Daftar Anggota Penulis Bersama</b>
-                          <button type="button" className="btn-sec" onClick={addAnggotaTim}>
-                            + Tambah Anggota
+                      <div
+                        style={{
+                          marginTop: '14px',
+                          padding: '16px',
+                          background: '#f8fafc',
+                          borderRadius: '12px',
+                          border: '1px solid #cbd5e1'
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: '10px',
+                            marginBottom: '12px'
+                          }}
+                        >
+                          <div>
+                            <b style={{ fontSize: '14px', color: '#0f172a' }}>
+                              Daftar Anggota Penulis Bersama ({anggotaTim.length} Anggota)
+                            </b>
+                            <small style={{ display: 'block', color: '#64748b', marginTop: '2px' }}>
+                              Anggota tim tidak perlu membuat akun sendiri; data akan tersimpan ke tabel anggota penulis.
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={addAnggotaTim}
+                            style={{
+                              background: '#1e3a8a',
+                              color: '#ffffff',
+                              border: 'none',
+                              borderRadius: '8px',
+                              padding: '8px 14px',
+                              fontSize: '13px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px'
+                            }}
+                          >
+                            <span>+ Tambah Anggota</span>
                           </button>
                         </div>
+
                         {anggotaTim.length === 0 && (
-                          <small style={{ color: '#64748b' }}>Klik "+ Tambah Anggota" untuk menambahkan penulis kedua dan seterusnya.</small>
+                          <div style={{ padding: '12px', background: '#ffffff', borderRadius: '8px', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '13px' }}>
+                            Belum ada anggota tim ditambahkan. Klik tombol <b>+ Tambah Anggota</b> di kanan atas kotak ini.
+                          </div>
                         )}
+
                         {anggotaTim.map((ang, idx) => (
-                          <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1.5fr 1fr auto', gap: '8px', marginTop: '8px', alignItems: 'center' }}>
-                            <input
-                              type="text"
-                              required
-                              placeholder={`Nama & Gelar Penulis ke-${idx + 2}`}
-                              value={ang.nama_anggota}
-                              onChange={(e) => updateAnggotaTim(idx, 'nama_anggota', e.target.value)}
-                            />
-                            <select
-                              value={ang.id_jurusan}
-                              onChange={(e) => updateAnggotaTim(idx, 'id_jurusan', Number(e.target.value))}
+                          <div
+                            key={idx}
+                            style={{
+                              background: '#ffffff',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '10px',
+                              padding: '14px',
+                              marginTop: '10px'
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                marginBottom: '10px'
+                              }}
                             >
-                              {(JURUSAN_LIST || []).map((j) => (
-                                <option key={j.id} value={j.id}>{j.nama}</option>
-                              ))}
-                            </select>
-                            <input
-                              type="text"
-                              placeholder="NIDN/NIM"
-                              value={ang.nomor_identitas}
-                              onChange={(e) => updateAnggotaTim(idx, 'nomor_identitas', e.target.value)}
-                            />
-                            <button type="button" className="btn-action-warn" onClick={() => removeAnggotaTim(idx)}>
-                              Hapus
-                            </button>
+                              <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#1e3a8a' }}>
+                                Penulis ke-{idx + 2} (Co-Author)
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => removeAnggotaTim(idx)}
+                                style={{
+                                  background: '#fef2f2',
+                                  color: '#dc2626',
+                                  border: '1px solid #fecaca',
+                                  borderRadius: '6px',
+                                  padding: '4px 10px',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                Hapus
+                              </button>
+                            </div>
+
+                            <div className="form-row-2">
+                              <div className="form-group" style={{ marginBottom: '8px' }}>
+                                <label>Nama Lengkap & Gelar *</label>
+                                <input
+                                  type="text"
+                                  required
+                                  placeholder="Contoh: Dr. Ni Luh Putu Sari, M.Kom."
+                                  value={ang.nama_anggota}
+                                  onChange={(e) => updateAnggotaTim(idx, 'nama_anggota', e.target.value)}
+                                />
+                              </div>
+                              <div className="form-group" style={{ marginBottom: '8px' }}>
+                                <label>Kategori Anggota *</label>
+                                <select
+                                  value={ang.kategori_anggota}
+                                  onChange={(e) => updateAnggotaTim(idx, 'kategori_anggota', e.target.value)}
+                                >
+                                  {(KATEGORI_PENULIS || ['dosen', 'tendik', 'mahasiswa', 'umum']).map((item, kIdx) => {
+                                    const val = typeof item === 'string' ? item : item.value || item.id || item.kode;
+                                    const lbl = typeof item === 'string' ? item.toUpperCase() : item.label || item.nama;
+                                    return <option key={val || kIdx} value={val}>{lbl}</option>;
+                                  })}
+                                </select>
+                              </div>
+                            </div>
+
+                            <div className="form-row-2">
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label>Jurusan / Unit Asal *</label>
+                                <select
+                                  value={ang.id_jurusan}
+                                  onChange={(e) => updateAnggotaTim(idx, 'id_jurusan', Number(e.target.value))}
+                                >
+                                  {(JURUSAN_LIST || []).map((j) => (
+                                    <option key={j.id} value={j.id}>{j.nama}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="form-group" style={{ marginBottom: 0 }}>
+                                <label>NIDN / NIP / NIM / NIK *</label>
+                                <input
+                                  type="text"
+                                  required
+                                  placeholder="Nomor identitas anggota"
+                                  value={ang.nomor_identitas}
+                                  onChange={(e) => updateAnggotaTim(idx, 'nomor_identitas', e.target.value)}
+                                />
+                              </div>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -984,7 +1177,19 @@ export default function AuthorPortal() {
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', marginTop: '16px' }}>
-                    <button type="button" className="btn-sec" onClick={() => go('dashboard')}>
+                    <button
+                      type="button"
+                      onClick={() => go('dashboard')}
+                      style={{
+                        background: '#ffffff',
+                        color: '#334155',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        padding: '10px 18px',
+                        fontWeight: 600,
+                        cursor: 'pointer'
+                      }}
+                    >
                       Batal
                     </button>
                     <button type="submit" className="btn-pri" disabled={isSubmitting}>
@@ -1040,7 +1245,7 @@ export default function AuthorPortal() {
                           {m.file_mou_admin && (
                             <button
                               className="btn-action-pri"
-                              onClick={() => handleOpenPrivateDoc('mou_admin', m.file_mou_admin, m.id, 'Template MoU')}
+                              onClick={() => handleOpenPrivateDoc('mou', m.file_mou_admin, m.id, 'Template MoU')}
                             >
                               ⬇ Unduh Template MoU
                             </button>
@@ -1251,7 +1456,7 @@ export default function AuthorPortal() {
       )}
 
       {/* MODAL 2: DETAIL NASKAH & AUDIT LOG */}
-      {activeDetailNaskah && !mouUploadModalOpen && !revisiModalOpen && !paymentModalOpen && (
+      {activeDetailNaskah && !mouUploadModalOpen && !revisiModalOpen && !paymentModalOpen && !reuploadModalOpen && (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '16px' }}
           onClick={() => setActiveDetailNaskah(null)}
@@ -1269,12 +1474,6 @@ export default function AuthorPortal() {
             </div>
 
             <p style={{ marginTop: '10px', color: '#475569', fontSize: '14px' }}>{activeDetailNaskah.deskripsi}</p>
-
-            {activeDetailNaskah.ai_catatan && (
-              <div style={{ marginTop: '14px', padding: '12px', background: '#eff6ff', borderRadius: '8px', fontSize: '13px', color: '#1e3a8a' }}>
-                <b>Catatan Evaluasi AI:</b> {activeDetailNaskah.ai_catatan}
-              </div>
-            )}
 
             {activeDetailNaskah.catatan_penolakan && (
               <div style={{ marginTop: '12px', padding: '12px', background: '#fef2f2', borderRadius: '8px', fontSize: '13px', color: '#991b1b' }}>
@@ -1353,14 +1552,14 @@ export default function AuthorPortal() {
               <button
                 type="button"
                 className="btn-action-pri"
-                onClick={() => handleOpenPrivateDoc('draft_layout', previewDraftModal.file_draft_layout, previewDraftModal.id, 'Draft Layout')}
+                onClick={() => handleOpenPrivateDoc('draft', previewDraftModal.file_draft_layout, previewDraftModal.id, 'Draft Layout')}
               >
                 Buka File Draft Layout ({previewDraftModal.file_draft_layout || 'Belum tersedia'})
               </button>
               <button
                 type="button"
                 className="btn-action-pri"
-                onClick={() => handleOpenPrivateDoc('draft_cover', previewDraftModal.file_draft_cover, previewDraftModal.id, 'Draft Cover')}
+                onClick={() => handleOpenPrivateDoc('draft', previewDraftModal.file_draft_cover, previewDraftModal.id, 'Draft Cover')}
               >
                 Buka File Draft Cover ({previewDraftModal.file_draft_cover || 'Belum tersedia'})
               </button>
@@ -1455,6 +1654,42 @@ export default function AuthorPortal() {
               <button type="button" className="btn-sec" onClick={() => setPaymentModalOpen(false)}>Batal</button>
               <button type="submit" className="btn-action-suc" disabled={actionLoading}>
                 {actionLoading ? 'Mengunggah...' : 'Kirim Bukti Bayar'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* MODAL 7: UNGGAH ULANG NASKAH PERBAIKAN AWAL */}
+      {reuploadModalOpen && activeDetailNaskah && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          onClick={() => setReuploadModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmReuploadInitial}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3>Unggah Ulang Naskah Perbaikan</h3>
+            <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 10px' }}>
+              Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
+            </p>
+            {activeDetailNaskah.catatan_penolakan && (
+              <div style={{ padding: '10px 12px', background: '#fef2f2', borderRadius: '8px', fontSize: '12.5px', color: '#991b1b', marginBottom: '14px' }}>
+                <b>Catatan Admin:</b> {activeDetailNaskah.catatan_penolakan}
+              </div>
+            )}
+            <input
+              type="file"
+              accept=".doc,.docx,.pdf"
+              required
+              onChange={(e) => setSelectedReuploadFile(e.target.files?.[0] || null)}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button type="button" className="btn-sec" onClick={() => setReuploadModalOpen(false)}>Batal</button>
+              <button type="submit" className="btn-pri" disabled={actionLoading}>
+                {actionLoading ? 'Mengunggah...' : 'Kirim Naskah Perbaikan'}
               </button>
             </div>
           </form>

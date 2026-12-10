@@ -48,10 +48,10 @@ export default function Login() {
   const [regAgree, setRegAgree] = useState(false);
   const [regError, setRegError] = useState('');
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLoginError('');
-    const res = loginWithCredentials(identifier, password);
+    const res = await loginWithCredentials(identifier, password);
     if (!res.ok) {
       setLoginError(res.error);
     }
@@ -65,11 +65,17 @@ export default function Login() {
       setLoginError(err.message || 'Login dengan Google gagal.');
     }
   };
-  const handleRegisterSubmit = (e) => {
+
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setRegError('');
-    if (regPass.length < 4) {
-      setRegError('Kata sandi minimal 4 karakter.');
+
+    if (!regName.trim() || !regEmail.trim()) {
+      setRegError('Nama lengkap dan email wajib diisi.');
+      return;
+    }
+    if (regPass.length < 6) {
+      setRegError('Kata sandi minimal 6 karakter.');
       return;
     }
     if (regPass !== regConfirm) {
@@ -77,10 +83,27 @@ export default function Login() {
       return;
     }
     if (!regAgree) {
-      setRegError('Silakan centang persetujuan Syarat & Ketentuan.');
+      setRegError('Silakan centang persetujuan Syarat & Ketentuan terlebih dahulu.');
       return;
     }
-    registerAccount(regName, regEmail, regPass);
+
+    try {
+      const registeredEmail = regEmail.trim();
+      await registerAccount(regName, registeredEmail, regPass);
+
+      // Bersihkan form pendaftaran & arahkan ke tab "Masuk ke Akun"
+      setRegName('');
+      setRegEmail('');
+      setRegPass('');
+      setRegConfirm('');
+      setRegAgree(false);
+      setLoginError('');
+      setIdentifier(registeredEmail);
+      setPassword('');
+      setMode('login');
+    } catch (err) {
+      setRegError(err.message || 'Gagal mendaftarkan akun baru.');
+    }
   };
 
   const fillDummy = (acc) => {
