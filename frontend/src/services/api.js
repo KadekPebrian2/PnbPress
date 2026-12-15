@@ -160,4 +160,21 @@ export const api = {
     ).toString();
     return `${API_BASE_URL}/director/export/${format}${qs ? `?${qs}` : ''}`;
   },
+  downloadDirectorReport: async (format = 'xlsx', params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(
+        ([, v]) => v !== undefined && v !== null && v !== '' && v !== 'Semua'
+      )
+    ).toString();
+    const res = await request(`/director/export/${format}${qs ? `?${qs}` : ''}`);
+    const blob = await res.blob();
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `Rekap_PNB_Press.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(downloadUrl);
+  },
 };

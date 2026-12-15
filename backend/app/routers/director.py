@@ -155,9 +155,9 @@ def export_report_xlsx(
     current_user: User = Depends(require_roles("direktur", "admin_pnb")),
     db: Session = Depends(get_db),
 ):
-    """FR-15: Ekspor laporan langsung ke format Excel (.xlsx)."""
+    """FR-15: Ekspor seluruh data penerbitan langsung ke format Excel (.xlsx)."""
     items = _filter_naskah(db, id_jurusan=id_jurusan, kategori_penulis=kategori_penulis, tahun=tahun)
-    content = generate_xlsx_bytes(items)
+    content = generate_xlsx_bytes(items, db=db)
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

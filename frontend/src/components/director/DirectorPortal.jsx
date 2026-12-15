@@ -1,6 +1,7 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useManuscripts } from '../../context/ManuscriptContext';
+import { api } from '../../services/api';
 import '../../styles/exec-portal.css';
 import ProfileMenu from '../ProfileMenu';
 import PnbEmblem from '../PnbEmblem';
@@ -9,15 +10,16 @@ import {
   KATEGORI_PENULIS,
   STATUS_NASKAH
 } from '../../data/masterData';
-import { SvgLineChart, SvgBarChart, SvgDonutChart } from './DirectorCharts';
+import { SvgBarChart, SvgDonutChart } from './DirectorCharts';
 
 export default function DirectorPortal() {
-  const { currentUser, logout, showToast, setViewPublicLanding } = useAuth();
+  const { logout, showToast, setViewPublicLanding } = useAuth();
   const { manuscripts } = useManuscripts();
 
   const [activeTab, setActiveTab] = useState('dir');
   const [profileOpen, setProfileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   // FR-15 Filters (berlaku di Dashboard Statistik & Rekapitulasi)
   const [jurusanFilter, setJurusanFilter] = useState('Semua');
@@ -129,7 +131,7 @@ export default function DirectorPortal() {
       const jManuscripts = statsSource.filter((m) => Number(m.id_jurusan) === Number(jur.id));
       const jBukuTerbit = jManuscripts.filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT || m.is_published).length;
       const jBerjalan = jManuscripts.filter((m) => m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT).length;
-      
+
       const authorSet = new Set();
       jManuscripts.forEach((m) => {
         authorSet.add(m.nama_penulis_utama);
@@ -151,7 +153,7 @@ export default function DirectorPortal() {
     }).sort((a, b) => b.skorProduktivitas - a.skorProduktivitas);
   }, [statsSource, jurusanFilter]);
 
-  // Filtered list for Table & Export (FR-15)
+  // Filtered list for Table (FR-15)
   const filteredData = useMemo(() => {
     return statsSource.filter((m) => {
       const matchKategori = kategoriPenulisFilter === 'Semua' || m.kategori_penulis === kategoriPenulisFilter;
@@ -164,31 +166,25 @@ export default function DirectorPortal() {
     });
   }, [statsSource, kategoriPenulisFilter, searchQuery]);
 
-  // Export CSV / Excel (FR-15)
-  const handleExportCSV = () => {
-    const headers = ['Kode Ref', 'Judul Buku', 'Kategori', 'Jurusan', 'Penulis Utama', 'Kategori Penulis', 'Status', 'ISBN', 'Harga (Rp)', 'Tanggal Terbit'];
-    const rows = filteredData.map((m) => [
-      `"${m.kode_referensi}"`,
-      `"${m.judul.replace(/"/g, '""')}"`,
-      `"${m.kategori_buku}"`,
-      `"${getJurusanNama(m.id_jurusan)}"`,
-      `"${m.nama_penulis_utama}"`,
-      `"${m.kategori_penulis}"`,
-      `"${m.status}"`,
-      `"${m.isbn || '-'}"`,
-      `"${m.harga || 85000}"`,
-      `"${m.tanggal_terbit || '-'}"`
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Rekapitulasi_Penerbitan_PNB_Press_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast('Laporan Excel / CSV berhasil diunduh!');
+  // Export Excel (.xlsx) Multi-Sheet langsung dari Database Backend (FR-15)
+  const handleExportExcel = async (includeKategori = false) => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const params = {
+        id_jurusan: jurusanFilter !== 'Semua' ? jurusanFilter : undefined,
+        tahun: tahunFilter !== 'Semua' ? tahunFilter : undefined,
+        ...(includeKategori && kategoriPenulisFilter !== 'Semua'
+          ? { kategori_penulis: kategoriPenulisFilter }
+          : {}),
+      };
+      await api.downloadDirectorReport('xlsx', params);
+      showToast('File Excel (.xlsx) lengkap dari database berhasil diunduh!');
+    } catch (err) {
+      showToast(`Gagal mengekspor Excel: ${err.message}`);
+    } finally {
+      setIsExportingExcel(false);
+    }
   };
 
   // Export PDF (FR-15)
@@ -442,16 +438,29 @@ export default function DirectorPortal() {
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
               <div>
                 <b style={{ fontSize: '14px', color: '#0f172a' }}>Unduh Rekapitulasi Eksekutif untuk Rapat Pimpinan</b>
-                <p style={{ fontSize: '12px', color: '#64748b', margin: 0 }}>Ekspor seluruh data naskah, produktivitas jurusan, dan status ISBN dalam satu klik.</p>
+                <p style={{ fontSize: '12px', color: '#64748b', margin: 0 }}>Ekspor seluruh data naskah, rekap jurusan, dan daftar penulis dari database ke Excel multi-sheet.</p>
               </div>
               <div style={{ display: 'flex', gap: '10px' }}>
                 <button
-                  onClick={handleExportCSV}
-                  style={{ background: '#10b981', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}
+                  type="button"
+                  onClick={() => handleExportExcel(false)}
+                  disabled={isExportingExcel}
+                  style={{
+                    background: '#10b981',
+                    color: '#fff',
+                    border: 0,
+                    padding: '8px 16px',
+                    borderRadius: '7px',
+                    fontSize: '12.5px',
+                    fontWeight: '600',
+                    cursor: isExportingExcel ? 'not-allowed' : 'pointer',
+                    opacity: isExportingExcel ? 0.65 : 1
+                  }}
                 >
-                  Ekspor Excel (.csv / .xlsx)
+                  {isExportingExcel ? 'Menyiapkan Excel...' : 'Ekspor Excel (.xlsx)'}
                 </button>
                 <button
+                  type="button"
                   onClick={handleExportPDF}
                   style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}
                 >
@@ -534,7 +543,7 @@ export default function DirectorPortal() {
             <div style={{ marginBottom: '18px' }}>
               <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Rekapitulasi Laporan &amp; Filter Multidimensi</h2>
               <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Sesuai FR-15: Filter data penerbitan berdasarkan Jurusan, Status Penulis, dan Tahun/Periode Terbit dengan tombol ekspor langsung ke Excel (.xlsx / .csv) dan PDF.
+                Sesuai FR-15: Filter data penerbitan berdasarkan Jurusan, Status Penulis, dan Tahun/Periode Terbit dengan tombol ekspor langsung ke Excel (.xlsx) dan PDF.
               </p>
             </div>
 
@@ -592,12 +601,25 @@ export default function DirectorPortal() {
                 </span>
                 <div style={{ display: 'flex', gap: '10px' }}>
                   <button
-                    onClick={handleExportCSV}
-                    style={{ background: '#10b981', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                    type="button"
+                    onClick={() => handleExportExcel(true)}
+                    disabled={isExportingExcel}
+                    style={{
+                      background: '#10b981',
+                      color: '#fff',
+                      border: 0,
+                      padding: '7px 16px',
+                      borderRadius: '6px',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: isExportingExcel ? 'not-allowed' : 'pointer',
+                      opacity: isExportingExcel ? 0.65 : 1
+                    }}
                   >
-                    Ekspor ke Excel (.csv / .xlsx)
+                    {isExportingExcel ? 'Menyiapkan Excel...' : 'Ekspor ke Excel (.xlsx)'}
                   </button>
                   <button
+                    type="button"
                     onClick={handleExportPDF}
                     style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
                   >
