@@ -21,7 +21,10 @@ from ..schemas.naskah import (
     ValidatePaymentRequest,
 )
 from ..services.ai_engine import run_ai_evaluation_background
-from ..services.email_service import send_white_label_draft_notification
+from ..services.email_service import (
+    send_white_label_draft_notification,
+    send_white_label_status_notification,
+)
 from ..services.state_machine import StatusNaskah, log_initial_submission, transition_naskah_status
 from ..services.storage_service import save_upload_file
 
@@ -39,6 +42,35 @@ def _mask_white_label(actor_name: str, actor_role: str, keterangan_text: str, vi
             .replace("Mitra", "Tim Produksi PNB Press")
         )
     return actor_name, keterangan_text
+
+
+def _notify_author_status_change(
+    background_tasks: BackgroundTasks,
+    naskah: Naskah,
+    actor_user: User,
+    status_baru: str,
+    catatan: str,
+) -> None:
+    """Jadwalkan pengiriman email notifikasi status white-label otomatis ke Penulis Utama."""
+    if not naskah.penulis_utama or not naskah.penulis_utama.email:
+        return
+
+    _, masked_catatan = _mask_white_label(
+        actor_user.nama or "Sistem",
+        actor_user.role,
+        catatan or "-",
+        "penulis",
+    )
+
+    background_tasks.add_task(
+        send_white_label_status_notification,
+        naskah.penulis_utama.email,
+        naskah.penulis_utama.nama or "Penulis PNB",
+        naskah.kode_referensi,
+        naskah.judul,
+        status_baru,
+        masked_catatan,
+    )
 
 
 def _serialize_naskah(n: Naskah, viewer_role: str) -> dict:
@@ -157,10 +189,11 @@ def get_naskah_detail(
 def update_status_naskah(
     naskah_id: str,
     payload: UpdateStatusNaskahRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Mengubah status naskah sesuai aturan transisi 8 tahap dan otomatis mencatat ke riwayat_status_naskah."""
+    """Mengubah status naskah sesuai aturan transisi 8 tahap dan otomatis mengirim email white-label ke Penulis."""
     naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
     if not naskah:
         raise HTTPException(
@@ -186,6 +219,15 @@ def update_status_naskah(
 
     db.commit()
     db.refresh(audit)
+
+    if current_user.role != "penulis":
+        _notify_author_status_change(
+            background_tasks=background_tasks,
+            naskah=naskah,
+            actor_user=current_user,
+            status_baru=payload.status_baru,
+            catatan=payload.keterangan,
+        )
 
     actor_name, keterangan_text = _mask_white_label(
         current_user.nama or "Sistem",
@@ -348,6 +390,7 @@ async def submit_naskah(
 @router.post("/{naskah_id}/approve-mou")
 async def approve_and_upload_mou(
     naskah_id: str,
+    background_tasks: BackgroundTasks,
     file_mou: UploadFile = File(...),
     current_user: User = Depends(require_roles("admin_pnb")),
     db: Session = Depends(get_db),
@@ -359,16 +402,27 @@ async def approve_and_upload_mou(
 
     saved_mou = await save_upload_file(file_mou, folder="mou", prefix=f"MOU_Admin_{naskah.kode_referensi}")
     naskah.file_mou_admin = saved_mou
+    catatan_status = f"Admin PNB menyetujui skrining awal dan mengunggah template MoU ({saved_mou})."
+
     transition_naskah_status(
         db,
         naskah,
         StatusNaskah.MENUNGGU_MOU_PENULIS,
         current_user.id,
-        f"Admin PNB menyetujui skrining awal dan mengunggah template MoU ({saved_mou}).",
+        catatan_status,
         actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
+
+    _notify_author_status_change(
+        background_tasks=background_tasks,
+        naskah=naskah,
+        actor_user=current_user,
+        status_baru=StatusNaskah.MENUNGGU_MOU_PENULIS,
+        catatan=catatan_status,
+    )
+
     return _serialize_naskah(naskah, current_user.role)
 
 @router.post("/{naskah_id}/request-initial-revision")
@@ -642,6 +696,7 @@ async def upload_payment_receipt(
 def validate_payment_and_publish(
     naskah_id: str,
     payload: ValidatePaymentRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_roles("admin_pnb")),
     db: Session = Depends(get_db),
 ):
@@ -651,20 +706,31 @@ def validate_payment_and_publish(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
 
     naskah.is_published = payload.is_published
+    catatan_status = payload.catatan or (
+        "Pembayaran administrasi valid. Buku ditayangkan ke Katalog Pra-ISBN."
+        if payload.is_published
+        else "Pembayaran administrasi valid. Masuk tahap pengajuan ISBN."
+    )
+
     transition_naskah_status(
         db,
         naskah,
         StatusNaskah.PROSES_PENGAJUAN_ISBN,
         current_user.id,
-        payload.catatan or (
-            "Pembayaran administrasi valid. Buku ditayangkan ke Katalog Pra-ISBN."
-            if payload.is_published
-            else "Pembayaran administrasi valid. Masuk tahap pengajuan ISBN."
-        ),
+        catatan_status,
         actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
+
+    _notify_author_status_change(
+        background_tasks=background_tasks,
+        naskah=naskah,
+        actor_user=current_user,
+        status_baru=StatusNaskah.PROSES_PENGAJUAN_ISBN,
+        catatan=catatan_status,
+    )
+
     return _serialize_naskah(naskah, current_user.role)
 
 
@@ -698,6 +764,7 @@ def update_catalog_details(
 def input_final_isbn(
     naskah_id: str,
     payload: IsbnInputRequest,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_roles("mitra")),
     db: Session = Depends(get_db),
 ):
@@ -709,16 +776,27 @@ def input_final_isbn(
     naskah.isbn = payload.isbn.strip()
     naskah.is_published = True
     naskah.tanggal_terbit = date.today()
+    catatan_status = f"Nomor ISBN resmi Perpusnas RI ({naskah.isbn}) telah direkam. Buku siap terbit."
+
     transition_naskah_status(
         db,
         naskah,
         StatusNaskah.SELESAI_SIAP_TERBIT,
         current_user.id,
-        f"Nomor ISBN resmi Perpusnas RI ({naskah.isbn}) telah direkam. Buku siap terbit.",
+        catatan_status,
         actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
+
+    _notify_author_status_change(
+        background_tasks=background_tasks,
+        naskah=naskah,
+        actor_user=current_user,
+        status_baru=StatusNaskah.SELESAI_SIAP_TERBIT,
+        catatan=catatan_status,
+    )
+
     return _serialize_naskah(naskah, current_user.role)
 
 
