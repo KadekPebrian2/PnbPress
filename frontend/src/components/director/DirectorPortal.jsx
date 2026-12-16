@@ -343,46 +343,46 @@ export default function DirectorPortal() {
             {/* KPI METRIC CARDS (FR-14) */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '18px', marginBottom: '24px' }}>
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
-                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#eff6ff', color: '#1e3a8a', display: 'grid', placeItems: 'center' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#eff6ff', color: '#1e3a8a', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 </div>
-                <div>
-                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Total Penulis Terbit</small>
-                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{totalPenulisTerbitCount}</b>
-                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600' }}>Dari {totalPenulisCount} Penulis Aktif</span>
+                <div style={{ minWidth: 0 }}>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Total Penulis Terbit</small>
+                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1, display: 'block' }}>{totalPenulisTerbitCount}</b>
+                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600', display: 'block', marginTop: '4px' }}>Dari {totalPenulisCount} Penulis Aktif</span>
                 </div>
               </div>
 
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
-                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#f0fdf4', color: '#16a34a', display: 'grid', placeItems: 'center' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#f0fdf4', color: '#16a34a', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                 </div>
-                <div>
-                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Total Buku Terbit</small>
-                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{publishedBooks.length}</b>
-                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600' }}>Ber-ISBN / Siap Beli</span>
+                <div style={{ minWidth: 0 }}>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Total Buku Terbit</small>
+                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1, display: 'block' }}>{publishedBooks.length}</b>
+                  <span style={{ fontSize: '11px', color: '#16a34a', fontWeight: '600', display: 'block', marginTop: '4px' }}>Ber-ISBN / Siap Beli</span>
                 </div>
               </div>
 
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
-                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#fefce8', color: '#ca8a04', display: 'grid', placeItems: 'center' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#fefce8', color: '#ca8a04', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 </div>
-                <div>
-                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Total Naskah Berjalan</small>
-                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1 }}>{runningManuscripts.length}</b>
-                  <span style={{ fontSize: '11px', color: '#ca8a04', fontWeight: '600' }}>Dalam Alur 8 Tahap</span>
+                <div style={{ minWidth: 0 }}>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Total Naskah Berjalan</small>
+                  <b style={{ fontSize: '26px', color: '#0f172a', lineHeight: 1.1, display: 'block' }}>{runningManuscripts.length}</b>
+                  <span style={{ fontSize: '11px', color: '#ca8a04', fontWeight: '600', display: 'block', marginTop: '4px' }}>Dalam Alur 8 Tahap</span>
                 </div>
               </div>
 
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px 20px', display: 'flex', alignItems: 'center', gap: '16px', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
-                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#faf5ff', color: '#9333ea', display: 'grid', placeItems: 'center' }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: '#faf5ff', color: '#9333ea', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
                 </div>
-                <div>
-                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block' }}>Jurusan Terproduktif</small>
-                  <b style={{ fontSize: '18px', color: '#0f172a', lineHeight: 1.2 }}>{rankingJurusan[0]?.nama || 'Teknologi Informasi'}</b>
-                  <span style={{ fontSize: '11px', color: '#9333ea', fontWeight: '600' }}>Peringkat #1 PNB</span>
+                <div style={{ minWidth: 0 }}>
+                  <small style={{ fontSize: '11.5px', color: '#64748b', display: 'block', marginBottom: '4px' }}>Jurusan Terproduktif</small>
+                  <b style={{ fontSize: '18px', color: '#0f172a', lineHeight: 1.2, display: 'block' }}>{rankingJurusan[0]?.nama || 'Teknologi Informasi'}</b>
+                  <span style={{ fontSize: '11px', color: '#9333ea', fontWeight: '600', display: 'block', marginTop: '4px' }}>Peringkat #1 PNB</span>
                 </div>
               </div>
             </div>

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useManuscripts } from '../../context/ManuscriptContext';
 import { api } from '../../services/api';
@@ -87,11 +87,23 @@ export default function MitraPortal() {
     if (mainRef.current) mainRef.current.scrollTop = 0;
   };
 
-  // Counts
+  // Counts & Filtered list
   const countMoUReview = manuscripts.filter((m) => m.status === STATUS_NASKAH.MOU_DITERIMA_MENUNGGU_REVIEW).length;
   const countDraftFeedback = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS).length;
   const countRevisi = manuscripts.filter((m) => m.status === STATUS_NASKAH.REVISI_DRAFT).length;
   const countIsbnQueue = manuscripts.filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN).length;
+  const countSelesai = manuscripts.filter((m) => m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT).length;
+
+  const filteredManuscripts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return manuscripts;
+    return manuscripts.filter((m) =>
+      (m.judul || '').toLowerCase().includes(q) ||
+      (m.kode_referensi || '').toLowerCase().includes(q) ||
+      (m.nama_penulis_utama || '').toLowerCase().includes(q) ||
+      (m.kategori_buku || '').toLowerCase().includes(q)
+    );
+  }, [manuscripts, searchQuery]);
 
   const getJurusanNama = (id) => JURUSAN_LIST.find((j) => j.id === Number(id))?.nama || 'Umum';
 
@@ -198,46 +210,134 @@ export default function MitraPortal() {
       </header>
 
       {/* MAIN CONTENT */}
-      <main ref={mainRef} style={{ gridColumn: 2, overflowY: 'auto', padding: '24px', background: '#f8fafc' }}>
+      <main ref={mainRef} style={{ gridColumn: 2, overflowY: 'auto', padding: '24px clamp(16px, 3vw, 32px) 48px', background: '#f1f5f9' }}>
+        <div style={{ maxWidth: '1160px', margin: '0 auto' }}>
+          {/* SEARCH BAR CEPAT */}
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '12px',
+            padding: '8px 14px',
+            marginBottom: '20px',
+            boxShadow: '0 1px 4px rgba(15, 23, 42, 0.03)',
+          }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari berdasarkan judul buku, kode referensi (mis. PNB-2025), nama penulis, atau kategori..."
+              style={{
+                flex: 1,
+                border: 0,
+                outline: 'none',
+                fontSize: '13px',
+                color: '#0f172a',
+                background: 'transparent',
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                style={{
+                  background: '#f1f5f9',
+                  border: 0,
+                  borderRadius: '6px',
+                  padding: '4px 10px',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  color: '#475569',
+                  cursor: 'pointer',
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
         {/* TAB 1: ANTREAN PRODUKSI (FR-07) */}
         {activeTab === 'antrean' && (
           <div>
-            <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Antrean Produksi Naskah (MoU Diterima)</h2>
-              <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Sesuai FR-07: Daftar naskah yang berstatus "MoU Diterima, Menunggu Review". Mitra dapat mengunduh berkas naskah mentah dan dokumen MoU bertanda tangan untuk memulai proses layout dan desain sampul.
-              </p>
+            <div style={{
+              background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
+              border: '1px solid #e2e8f0',
+              borderRadius: '14px',
+              padding: '16px 20px',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+            }}>
+              <div>
+                <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0f172a', margin: '0 0 4px' }}>Antrean Produksi Naskah (MoU Diterima)</h2>
+                <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0, lineHeight: 1.5 }}>
+                  Unduh naskah mentah &amp; MoU bertanda tangan, lalu unggah Draft Layout (.pdf) dan Draft Cover (.jpg/.png).
+                </p>
+              </div>
+              <span style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: '12px', fontWeight: 700, padding: '5px 12px', borderRadius: '99px' }}>
+                {countMoUReview} Naskah Menunggu
+              </span>
             </div>
 
-            <div style={{ display: 'grid', gap: '16px' }}>
-              {manuscripts.filter((m) => m.status === STATUS_NASKAH.MOU_DITERIMA_MENUNGGU_REVIEW).map((m) => (
-                <div key={m.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-                  <div>
-                    <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px' }}>
-                      {m.kode_referensi}
-                    </span>
-                    <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '4px 0 2px' }}>{m.judul}</h3>
-                    <small style={{ color: '#64748b', display: 'block' }}>
-                      Penulis: <b>{m.nama_penulis_utama}</b> ({getJurusanNama(m.id_jurusan)}) · Kategori: {m.kategori_buku} · Estimasi: {m.ai_jumlah_halaman || 150} Hal
-                    </small>
+            <div style={{ display: 'grid', gap: '14px' }}>
+              {filteredManuscripts.filter((m) => m.status === STATUS_NASKAH.MOU_DITERIMA_MENUNGGU_REVIEW).map((m) => (
+                <div key={m.id} style={{
+                  background: '#fff',
+                  border: '1px solid #e2e8f0',
+                  borderLeft: '4px solid #059669',
+                  borderRadius: '14px',
+                  padding: '18px 20px',
+                  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '16px',
+                }}>
+                  <div style={{ flex: '1 1 380px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                      <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '11px', fontWeight: '700', padding: '3px 9px', borderRadius: '6px', letterSpacing: '0.02em' }}>
+                        {m.kode_referensi}
+                      </span>
+                      <span style={{ background: '#ecfdf5', color: '#047857', fontSize: '11px', fontWeight: '600', padding: '3px 9px', borderRadius: '99px' }}>
+                        MoU Diterima
+                      </span>
+                      <span style={{ background: '#f1f5f9', color: '#475569', fontSize: '11px', fontWeight: '600', padding: '3px 9px', borderRadius: '99px' }}>
+                        {m.kategori_buku}
+                      </span>
+                    </div>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 700, color: '#0f172a', margin: '0 0 6px', lineHeight: 1.35 }}>{m.judul}</h3>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '12.5px', color: '#475569' }}>
+                      <span>Penulis: <b style={{ color: '#0f172a' }}>{m.nama_penulis_utama}</b></span>
+                      <span>Jurusan: <b style={{ color: '#0f172a' }}>{getJurusanNama(m.id_jurusan)}</b></span>
+                      <span>Estimasi: <b style={{ color: '#0f172a' }}>{m.ai_jumlah_halaman || 150} Hal</b></span>
+                    </div>
                     {m.anggota_penulis?.length > 0 && (
-                      <small style={{ color: '#475569', display: 'block', marginTop: '3px' }}>
+                      <small style={{ color: '#64748b', display: 'block', marginTop: '5px', fontSize: '12px' }}>
                         Tim Co-Author: {m.anggota_penulis.map((a) => a.nama_anggota).join(', ')}
                       </small>
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       onClick={() => handleDownloadPrivateFile('naskah', m.file_naskah_mentah, m.id, 'Naskah Mentah')}
-                      style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
+                      style={{ background: '#f8fafc', color: '#1e293b', border: '1px solid #cbd5e1', padding: '8px 13px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                     >
-                      Unduh Naskah ({m.file_naskah_mentah})
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                      Unduh Naskah
                     </button>
                     <button
                       onClick={() => handleDownloadPrivateFile('mou', m.file_mou_ttd, m.id, 'MoU Bertanda Tangan')}
-                      style={{ background: '#f8fafc', border: '1px solid #cbd5e1', padding: '6px 12px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
+                      style={{ background: '#f8fafc', color: '#1e293b', border: '1px solid #cbd5e1', padding: '8px 13px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                     >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                       Unduh MoU TTD
                     </button>
                     <button
@@ -249,17 +349,18 @@ export default function MitraPortal() {
                         setCoverFileName('');
                         setDraftModalOpen(true);
                       }}
-                      style={{ background: '#10b981', color: '#fff', border: 0, padding: '7px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                      style={{ background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '8px', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer', boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                     >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                       Unggah Draft Layout &amp; Cover
                     </button>
                   </div>
                 </div>
               ))}
 
-              {countMoUReview === 0 && (
-                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '32px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
-                  Tidak ada naskah baru dalam antrean "MoU Diterima, Menunggu Review" saat ini.
+              {filteredManuscripts.filter((m) => m.status === STATUS_NASKAH.MOU_DITERIMA_MENUNGGU_REVIEW).length === 0 && (
+                <div style={{ background: '#fff', border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '36px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+                  {searchQuery ? 'Tidak ada naskah yang cocok dengan pencarian Anda.' : 'Tidak ada naskah baru dalam antrean "MoU Diterima, Menunggu Review" saat ini.'}
                 </div>
               )}
             </div>
@@ -269,43 +370,56 @@ export default function MitraPortal() {
         {/* TAB 2: UNGGAH DRAFT & NOTIFIKASI EMAIL WHITE-LABEL (FR-08) */}
         {activeTab === 'unggah_draft' && (
           <div>
-            <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Manajemen Draft Layout &amp; Desain Sampul</h2>
-              <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Sesuai FR-08: Ketika Mitra mengunggah file Draft Layout dan Draft Cover, sistem otomatis mengubah status menjadi "Menunggu Feedback Penulis" dan mengirimkan notifikasi email resmi kepada Penulis atas nama PNB Press (identitas Mitra tetap white-label).
+            <div style={{
+              background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
+              border: '1px solid #e2e8f0',
+              borderRadius: '14px',
+              padding: '16px 20px',
+              marginBottom: '16px',
+            }}>
+              <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0f172a', margin: '0 0 4px' }}>Manajemen Draft Layout &amp; Desain Sampul</h2>
+              <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0, lineHeight: 1.5 }}>
+                Notifikasi email resmi dikirim otomatis ke Penulis atas nama <b>PNB Press</b> (identitas Mitra tetap white-label).
               </p>
             </div>
 
-            <div style={{ display: 'grid', gap: '16px' }}>
-              {manuscripts.filter((m) => m.file_draft_layout || m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS).map((m) => (
-                <div key={m.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
+            <div style={{ display: 'grid', gap: '14px' }}>
+              {filteredManuscripts.filter((m) => m.file_draft_layout || m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS).map((m) => (
+                <div key={m.id} style={{
+                  background: '#fff',
+                  border: '1px solid #e2e8f0',
+                  borderLeft: '4px solid #d97706',
+                  borderRadius: '14px',
+                  padding: '18px 20px',
+                  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
                     <div>
-                      <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px' }}>
+                      <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '11px', fontWeight: '700', padding: '3px 9px', borderRadius: '6px' }}>
                         {m.kode_referensi}
                       </span>
-                      <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '4px 0 2px' }}>{m.judul}</h3>
-                      <small style={{ color: '#64748b' }}>Penulis: {m.nama_penulis_utama} ({getJurusanNama(m.id_jurusan)})</small>
+                      <h3 style={{ fontSize: '15.5px', fontWeight: 700, color: '#0f172a', margin: '6px 0 4px' }}>{m.judul}</h3>
+                      <small style={{ color: '#64748b', fontSize: '12.5px' }}>Penulis: <b style={{ color: '#0f172a' }}>{m.nama_penulis_utama}</b> ({getJurusanNama(m.id_jurusan)})</small>
                     </div>
                     <span className={`status-pill ${getStatusBadge(m.status)}`}>
                       {m.status}
                     </span>
                   </div>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', background: '#f8fafc', padding: '12px', borderRadius: '8px', marginBottom: '12px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', background: '#f8fafc', border: '1px solid #e2e8f0', padding: '12px 14px', borderRadius: '10px', marginBottom: '14px' }}>
                     <div>
-                      <small style={{ color: '#64748b', display: 'block' }}>Berkas Layout Terunggah:</small>
-                      <b style={{ fontSize: '12.5px', color: '#1e3a8a' }}>{m.file_draft_layout || 'Draft_Layout.pdf'}</b>
+                      <small style={{ color: '#64748b', display: 'block', fontSize: '11px', marginBottom: '2px' }}>Berkas Layout Terunggah:</small>
+                      <b style={{ fontSize: '12.5px', color: '#1e3a8a', wordBreak: 'break-all' }}>{m.file_draft_layout || 'Draft_Layout.pdf'}</b>
                     </div>
                     <div>
-                      <small style={{ color: '#64748b', display: 'block' }}>Berkas Cover Terunggah:</small>
-                      <b style={{ fontSize: '12.5px', color: '#1e3a8a' }}>{m.file_draft_cover || 'Draft_Cover.jpg'}</b>
+                      <small style={{ color: '#64748b', display: 'block', fontSize: '11px', marginBottom: '2px' }}>Berkas Cover Terunggah:</small>
+                      <b style={{ fontSize: '12.5px', color: '#1e3a8a', wordBreak: 'break-all' }}>{m.file_draft_cover || 'Draft_Cover.jpg'}</b>
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <small style={{ color: '#16a34a', fontWeight: '600' }}>
-                      ✓ Notifikasi sistem atas nama PNB Press telah dikirim ke penulis
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                    <small style={{ color: '#15803d', fontWeight: '600', background: '#f0fdf4', padding: '4px 10px', borderRadius: '99px', border: '1px solid #bbf7d0' }}>
+                      ✓ Notifikasi white-label PNB Press telah dikirim ke penulis
                     </small>
                     <button
                       onClick={() => {
@@ -316,13 +430,19 @@ export default function MitraPortal() {
                         setCoverFileName('');
                         setDraftModalOpen(true);
                       }}
-                      style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '6px 14px', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}
+                      style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '8px 15px', borderRadius: '8px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
                     >
                       Unggah Versi Pembaruan
                     </button>
                   </div>
                 </div>
               ))}
+
+              {filteredManuscripts.filter((m) => m.file_draft_layout || m.status === STATUS_NASKAH.MENUNGGU_FEEDBACK_PENULIS).length === 0 && (
+                <div style={{ background: '#fff', border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '36px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+                  Belum ada draft layout &amp; cover yang sedang ditinjau penulis.
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -330,32 +450,45 @@ export default function MitraPortal() {
         {/* TAB 3: PERBAIKAN REVISI DRAFT (FR-09) */}
         {activeTab === 'revisi_mitra' && (
           <div>
-            <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Permintaan Revisi Draft dari Penulis</h2>
-              <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Sesuai FR-09: Naskah berstatus "Revisi Draft" memuat catatan perbaikan layout atau cover dari Penulis. File draft terbaru yang diunggah Mitra akan menimpa versi sebelumnya untuk efisiensi penyimpanan, lalu status otomatis kembali ke "Menunggu Feedback Penulis".
+            <div style={{
+              background: 'linear-gradient(135deg, #ffffff 0%, #fff1f2 100%)',
+              border: '1px solid #fecdd3',
+              borderRadius: '14px',
+              padding: '16px 20px',
+              marginBottom: '16px',
+            }}>
+              <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#881337', margin: '0 0 4px' }}>Permintaan Revisi Draft dari Penulis</h2>
+              <p style={{ fontSize: '12.5px', color: '#9f1239', margin: 0, lineHeight: 1.5 }}>
+                File draft perbaikan terbaru akan menimpa versi sebelumnya secara otomatis, lalu status kembali ke &quot;Menunggu Feedback Penulis&quot;.
               </p>
             </div>
 
-            <div style={{ display: 'grid', gap: '16px' }}>
-              {manuscripts.filter((m) => m.status === STATUS_NASKAH.REVISI_DRAFT).map((m) => (
-                <div key={m.id} style={{ background: '#fff', border: '1px solid #fecaca', borderRadius: '12px', padding: '18px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
+            <div style={{ display: 'grid', gap: '14px' }}>
+              {filteredManuscripts.filter((m) => m.status === STATUS_NASKAH.REVISI_DRAFT).map((m) => (
+                <div key={m.id} style={{
+                  background: '#fff',
+                  border: '1px solid #fecaca',
+                  borderLeft: '4px solid #dc2626',
+                  borderRadius: '14px',
+                  padding: '18px 20px',
+                  boxShadow: '0 2px 10px rgba(220, 38, 38, 0.06)',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
                     <div>
-                      <span style={{ background: '#dc2626', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px' }}>
+                      <span style={{ background: '#dc2626', color: '#fff', fontSize: '11px', fontWeight: '700', padding: '3px 9px', borderRadius: '6px' }}>
                         {m.kode_referensi} · PERLU REVISI
                       </span>
-                      <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '4px 0 2px' }}>{m.judul}</h3>
-                      <small style={{ color: '#64748b' }}>Penulis: {m.nama_penulis_utama}</small>
+                      <h3 style={{ fontSize: '15.5px', fontWeight: 700, color: '#0f172a', margin: '6px 0 4px' }}>{m.judul}</h3>
+                      <small style={{ color: '#64748b', fontSize: '12.5px' }}>Penulis: <b style={{ color: '#0f172a' }}>{m.nama_penulis_utama}</b> ({getJurusanNama(m.id_jurusan)})</small>
                     </div>
                   </div>
 
                   {/* REVISION NOTES BOX */}
-                  <div style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '8px', padding: '12px', marginBottom: '14px' }}>
+                  <div style={{ background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '10px', padding: '12px 14px', marginBottom: '14px' }}>
                     <b style={{ color: '#9f1239', fontSize: '12px', display: 'block', marginBottom: '4px' }}>
                       Catatan Perbaikan dari Penulis:
                     </b>
-                    <p style={{ fontSize: '12.5px', color: '#881337', margin: 0 }}>
+                    <p style={{ fontSize: '13px', color: '#881337', margin: 0, lineHeight: 1.5 }}>
                       {m.revisi_naskah?.slice(-1)[0]?.catatan_revisi || 'Mohon sesuaikan font judul dan tata letak gambar di bab 2.'}
                     </p>
                   </div>
@@ -370,17 +503,17 @@ export default function MitraPortal() {
                         setCoverFileName('');
                         setDraftModalOpen(true);
                       }}
-                      style={{ background: '#dc2626', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      style={{ background: '#dc2626', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '8px', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', boxShadow: '0 4px 12px rgba(220, 38, 38, 0.22)' }}
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                      Unggah Draft Perbaikan (Menimpa Versi Lama)
+                      Unggah Draft Perbaikan
                     </button>
                   </div>
                 </div>
               ))}
 
-              {countRevisi === 0 && (
-                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '32px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+              {filteredManuscripts.filter((m) => m.status === STATUS_NASKAH.REVISI_DRAFT).length === 0 && (
+                <div style={{ background: '#fff', border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '36px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
                   Tidak ada naskah yang memerlukan revisi saat ini.
                 </div>
               )}
@@ -391,36 +524,56 @@ export default function MitraPortal() {
         {/* TAB 4: KATALOG PRA-ISBN & INPUT ISBN PERPUSNAS (FR-11 & FR-12) */}
         {activeTab === 'isbn_input' && (
           <div>
-            <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Publikasi Katalog Pra-ISBN &amp; Input Nomor ISBN Resmi</h2>
-              <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Sesuai FR-11 &amp; FR-12: Saat naskah berstatus &quot;Proses Pengajuan ISBN&quot;, Mitra mengunggah Cover Final, harga, dan sinopsis ke katalog publik agar langsung tampil (Pra-ISBN), lalu menginput nomor ISBN resmi dari Perpusnas RI untuk mengubah status menjadi &quot;Selesai / Siap Terbit&quot;.
+            <div style={{
+              background: 'linear-gradient(135deg, #ffffff 0%, #eff6ff 100%)',
+              border: '1px solid #bfdbfe',
+              borderRadius: '14px',
+              padding: '16px 20px',
+              marginBottom: '16px',
+            }}>
+              <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#1e3a8a', margin: '0 0 4px' }}>Publikasi Katalog Pra-ISBN &amp; Input Nomor ISBN Resmi</h2>
+              <p style={{ fontSize: '12.5px', color: '#475569', margin: 0, lineHeight: 1.5 }}>
+                Unggah Cover Final, harga, dan sinopsis ke katalog publik (Pra-ISBN), lalu input nomor ISBN resmi Perpusnas RI setelah terbit.
               </p>
             </div>
 
-            <div style={{ display: 'grid', gap: '16px' }}>
-              {manuscripts
+            <div style={{ display: 'grid', gap: '14px' }}>
+              {filteredManuscripts
                 .filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT)
                 .map((m) => (
-                <div key={m.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-                  <div style={{ maxWidth: '580px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span style={{ background: '#2563eb', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px' }}>
+                <div key={m.id} style={{
+                  background: '#fff',
+                  border: '1px solid #e2e8f0',
+                  borderLeft: `4px solid ${m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT ? '#16a34a' : '#2563eb'}`,
+                  borderRadius: '14px',
+                  padding: '18px 20px',
+                  boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '14px',
+                }}>
+                  <div style={{ flex: '1 1 420px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                      <span style={{ background: '#2563eb', color: '#fff', fontSize: '11px', fontWeight: '700', padding: '3px 9px', borderRadius: '6px' }}>
                         {m.kode_referensi}
                       </span>
-                      <span style={{ background: m.is_published ? '#dcfce7' : '#f1f5f9', color: m.is_published ? '#166534' : '#475569', fontSize: '10.5px', fontWeight: '700', padding: '2px 8px', borderRadius: '4px' }}>
+                      <span style={{ background: m.is_published ? '#dcfce7' : '#f1f5f9', color: m.is_published ? '#166534' : '#475569', fontSize: '11px', fontWeight: '700', padding: '3px 9px', borderRadius: '99px' }}>
                         {m.is_published ? 'TAYANG KATALOG PUBLIK' : 'BELUM TAYANG'}
                       </span>
                       {m.isbn && (
-                        <span style={{ background: '#eff6ff', color: '#1e3a8a', fontSize: '10.5px', fontWeight: '700', padding: '2px 8px', borderRadius: '4px', fontFamily: 'monospace' }}>
+                        <span style={{ background: '#eff6ff', color: '#1e3a8a', fontSize: '11px', fontWeight: '700', padding: '3px 9px', borderRadius: '6px', fontFamily: 'monospace' }}>
                           ISBN: {m.isbn}
                         </span>
                       )}
                     </div>
-                    <h3 style={{ fontSize: '15px', color: '#0f172a', margin: '6px 0 2px' }}>{m.judul}</h3>
-                    <small style={{ color: '#64748b' }}>
-                      Penulis: {m.nama_penulis_utama} ({getJurusanNama(m.id_jurusan)}) · Harga: <b>Rp {(m.harga || 85000).toLocaleString('id-ID')}</b> · Pembayaran: <span style={{ color: '#16a34a', fontWeight: '600' }}>Tervalidasi Admin PNB</span>
-                    </small>
+                    <h3 style={{ fontSize: '15.5px', fontWeight: 700, color: '#0f172a', margin: '0 0 6px' }}>{m.judul}</h3>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '12.5px', color: '#475569' }}>
+                      <span>Penulis: <b style={{ color: '#0f172a' }}>{m.nama_penulis_utama}</b> ({getJurusanNama(m.id_jurusan)})</span>
+                      <span>Harga: <b style={{ color: '#0f172a' }}>Rp {(m.harga || 85000).toLocaleString('id-ID')}</b></span>
+                      <span style={{ color: '#16a34a', fontWeight: '600' }}>✓ Tervalidasi Admin PNB</span>
+                    </div>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -433,9 +586,9 @@ export default function MitraPortal() {
                         setEditPublished(Boolean(m.is_published));
                         setCatalogModalOpen(true);
                       }}
-                      style={{ background: '#f8fafc', color: '#1e3a8a', border: '1px solid #cbd5e1', padding: '7px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                      style={{ background: '#f8fafc', color: '#1e3a8a', border: '1px solid #cbd5e1', padding: '8px 14px', borderRadius: '8px', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
                     >
-                      Unggah Cover Final, Harga &amp; Sinopsis
+                      Kelola Cover, Harga &amp; Sinopsis
                     </button>
 
                     {m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN && (
@@ -445,7 +598,7 @@ export default function MitraPortal() {
                           setIsbnInput(m.isbn || '978-623-8821-');
                           setIsbnModalOpen(true);
                         }}
-                        style={{ background: '#2563eb', color: '#fff', border: 0, padding: '7px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                        style={{ background: '#2563eb', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '8px', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)' }}
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                         Input Nomor ISBN Resmi
@@ -455,8 +608,8 @@ export default function MitraPortal() {
                 </div>
               ))}
 
-              {manuscripts.filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT).length === 0 && (
-                <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '32px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+              {filteredManuscripts.filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT).length === 0 && (
+                <div style={{ background: '#fff', border: '1px dashed #cbd5e1', borderRadius: '14px', padding: '36px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
                   Belum ada naskah pada tahap Pengajuan ISBN / Publikasi Katalog saat ini.
                 </div>
               )}
@@ -467,46 +620,70 @@ export default function MitraPortal() {
         {/* TAB 5: SEMUA NASKAH MITRA */}
         {activeTab === 'semua_mitra' && (
           <div>
-            <div style={{ marginBottom: '18px' }}>
-              <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Monitoring Seluruh Naskah di Jalur Produksi Mitra</h2>
-              <p style={{ fontSize: '12.5px', color: '#64748b' }}>Rekapitulasi naskah yang telah terbit atau sedang dalam pengerjaan tim Mitra Deepublish.</p>
+            <div style={{
+              background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
+              border: '1px solid #e2e8f0',
+              borderRadius: '14px',
+              padding: '16px 20px',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+            }}>
+              <div>
+                <h2 style={{ fontSize: '17px', fontWeight: 700, color: '#0f172a', margin: '0 0 4px' }}>Monitoring Seluruh Naskah di Jalur Produksi Mitra</h2>
+                <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>Rekapitulasi naskah yang telah terbit atau sedang dalam pengerjaan tim Mitra Deepublish.</p>
+              </div>
+              <span style={{ background: '#eff6ff', color: '#1e3a8a', fontSize: '12px', fontWeight: 700, padding: '5px 12px', borderRadius: '99px' }}>
+                {filteredManuscripts.length} Naskah
+              </span>
             </div>
 
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px', textAlign: 'left' }}>
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '6px 16px 14px', overflowX: 'auto', boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
                 <thead>
-                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                    <th style={{ padding: '8px 10px' }}>Kode Ref</th>
-                    <th style={{ padding: '8px 10px' }}>Judul Buku</th>
-                    <th style={{ padding: '8px 10px' }}>Penulis</th>
-                    <th style={{ padding: '8px 10px' }}>Status Saat Ini</th>
-                    <th style={{ padding: '8px 10px' }}>Nomor ISBN</th>
+                  <tr style={{ borderBottom: '2px solid #e2e8f0', color: '#475569', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    <th style={{ padding: '12px 10px' }}>Kode Ref</th>
+                    <th style={{ padding: '12px 10px' }}>Judul Buku</th>
+                    <th style={{ padding: '12px 10px' }}>Penulis</th>
+                    <th style={{ padding: '12px 10px' }}>Status Saat Ini</th>
+                    <th style={{ padding: '12px 10px' }}>Nomor ISBN</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {manuscripts.map((m) => (
+                  {filteredManuscripts.map((m) => (
                     <tr key={m.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '10px', fontWeight: '700', color: '#1e3a8a' }}>{m.kode_referensi}</td>
-                      <td style={{ padding: '10px', maxWidth: '300px' }}>
-                        <b>{m.judul}</b>
-                        <small style={{ display: 'block', color: '#64748b' }}>{m.kategori_buku}</small>
+                      <td style={{ padding: '12px 10px', fontWeight: '700', color: '#1e3a8a', whiteSpace: 'nowrap' }}>{m.kode_referensi}</td>
+                      <td style={{ padding: '12px 10px', maxWidth: '320px' }}>
+                        <b style={{ color: '#0f172a', display: 'block', lineHeight: 1.35 }}>{m.judul}</b>
+                        <small style={{ display: 'block', color: '#64748b', marginTop: '2px' }}>{m.kategori_buku}</small>
                       </td>
-                      <td style={{ padding: '10px' }}>{m.nama_penulis_utama}</td>
-                      <td style={{ padding: '10px' }}>
+                      <td style={{ padding: '12px 10px', color: '#334155' }}>{m.nama_penulis_utama}</td>
+                      <td style={{ padding: '12px 10px' }}>
                         <span className={`status-pill ${getStatusBadge(m.status)}`}>
                           {m.status}
                         </span>
                       </td>
-                      <td style={{ padding: '10px', fontFamily: 'monospace' }}>
-                        {m.isbn || <span style={{ color: '#94a3b8' }}>Belum terbit</span>}
+                      <td style={{ padding: '12px 10px', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                        {m.isbn || <span style={{ color: '#94a3b8', fontFamily: 'inherit' }}>Belum terbit</span>}
                       </td>
                     </tr>
                   ))}
+                  {filteredManuscripts.length === 0 && (
+                    <tr>
+                      <td colSpan={5} style={{ padding: '28px', textAlign: 'center', color: '#64748b' }}>
+                        Tidak ada naskah yang sesuai dengan pencarian.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
         )}
+        </div>
       </main>
 
       {/* MODAL UPLOAD DRAFT LAYOUT & COVER (FR-08) */}

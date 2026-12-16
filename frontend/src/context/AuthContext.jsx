@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import { googleLogout } from '@react-oauth/google';
 import { api, getAuthToken, setAuthToken } from '../services/api';
 
 const AuthContext = createContext();
@@ -148,9 +149,21 @@ export function AuthProvider({ children }) {
   });
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
-  const [viewPublicLanding, setViewPublicLanding] = useState(false);
+  const [viewPublicLanding, setViewPublicLanding] = useState(() => {
+    try {
+      return !(localStorage.getItem('pnb_user') && getAuthToken());
+    } catch {
+      return true;
+    }
+  });
+  const [authMode, setAuthMode] = useState('login');
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const timerRef = useRef(null);
+
+  const openAuthPage = (mode = 'login') => {
+    setAuthMode(mode);
+    setViewPublicLanding(false);
+  };
 
   useEffect(() => {
     const token = getAuthToken();
@@ -167,6 +180,7 @@ export function AuthProvider({ children }) {
           name: nama,
           email: user.email,
           avatar: buildInitials(nama),
+          picture: user.picture || null,
         };
         setCurrentUser(profile);
         localStorage.setItem('pnb_user', JSON.stringify(profile));
@@ -189,7 +203,9 @@ export function AuthProvider({ children }) {
 
   const applySession = (profile) => {
     setCurrentUser(profile);
-    setViewPublicLanding(false);
+    // Penulis diarahkan ke halaman publik terlebih dahulu setelah login/signup;
+    // peran internal (Admin, Mitra, Direktur) langsung ke portal kerjanya.
+    setViewPublicLanding(profile.role === ROLES.PENULIS);
     showToast(`Masuk sebagai ${profile.name}`);
   };
 
@@ -204,6 +220,7 @@ export function AuthProvider({ children }) {
         name: nama,
         email: data.user.email,
         avatar: buildInitials(nama),
+        picture: data.user.picture || null,
       };
       setAuthToken(data.access_token);
       localStorage.removeItem('pnb_press_manuscripts_v2');
@@ -222,28 +239,41 @@ export function AuthProvider({ children }) {
   const login = async (role, customProfile = null) => {
     if (customProfile) {
       applySession(customProfile);
-      return;
+      return { ok: true };
     }
     const target = USER_PROFILES[role];
-    if (!target) return;
+    if (!target) return { ok: false, error: 'Akun demo tidak ditemukan.' };
     const res = await loginWithCredentials(target.email, target.password);
     if (!res.ok) {
       showToast(res.error);
     }
+    return res;
   };
 
   const loginWithGoogle = async (credential) => {
     const apiUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
-    const response = await fetch(`${apiUrl}/auth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ credential }),
-    });
+    let response;
+    try {
+      response = await fetch(`${apiUrl}/auth/google`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential }),
+      });
+    } catch {
+      throw new Error('Tidak dapat terhubung ke server backend. Pastikan server backend (port 8000) sedang berjalan.');
+    }
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data = {};
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      data = {};
+    }
+
     if (!response.ok) {
-      throw new Error(data.detail || 'Login dengan Google gagal.');
+      throw new Error(data.detail || `Login dengan Google gagal (HTTP ${response.status}).`);
     }
 
     const namaPenulis = data.user.nama || data.user.email.split('@')[0];
@@ -255,6 +285,7 @@ export function AuthProvider({ children }) {
       email: data.user.email,
       dept: 'Penulis Mandiri',
       avatar: buildInitials(namaPenulis),
+      picture: data.user.picture || null,
     };
 
     setAuthToken(data.access_token);
@@ -266,18 +297,31 @@ export function AuthProvider({ children }) {
     return googleProfile;
   };
 
-  // PERBAIKAN: Daftar akun baru tanpa langsung masuk ke halaman beranda
+  // Daftar akun baru -> otomatis login dan diarahkan ke halaman publik
   const registerAccount = async (name, email, password) => {
-    await api.registerPenulis({
+    const data = await api.registerPenulis({
       nama: name.trim(),
       email: email.trim(),
       password,
       confirm_password: password,
     });
-    setAuthToken(null);
-    localStorage.removeItem('pnb_user');
-    setCurrentUser(null);
-    showToast('Pendaftaran berhasil! Silakan masuk menggunakan akun Anda.');
+    const namaPenulis = data.user?.nama || name.trim();
+    const profile = {
+      ...USER_PROFILES[ROLES.PENULIS],
+      id: data.user?.id,
+      role: data.user?.role || ROLES.PENULIS,
+      name: namaPenulis,
+      email: data.user?.email || email.trim().toLowerCase(),
+      dept: 'Penulis Mandiri',
+      avatar: buildInitials(namaPenulis),
+      picture: data.user?.picture || null,
+    };
+    setAuthToken(data.access_token);
+    localStorage.removeItem('pnb_press_manuscripts_v2');
+    localStorage.setItem('pnb_user', JSON.stringify(profile));
+    setCurrentUser(profile);
+    setViewPublicLanding(true);
+    showToast(`Pendaftaran berhasil! Selamat datang, ${profile.name}`);
   };
 
   // Tampilkan pop-up konfirmasi saat tombol Keluar ditekan
@@ -288,6 +332,11 @@ export function AuthProvider({ children }) {
   // Eksekusi keluar setelah pengguna menekan "Ya, Keluar"
   const confirmLogout = () => {
     setLogoutModalOpen(false);
+    try {
+      googleLogout();
+    } catch {
+      // Abaikan jika Google GIS belum terinisialisasi
+    }
     setAuthToken(null);
     localStorage.removeItem('access_token');
     localStorage.removeItem('pnb_user');
@@ -310,6 +359,9 @@ export function AuthProvider({ children }) {
         showToast,
         viewPublicLanding,
         setViewPublicLanding,
+        authMode,
+        setAuthMode,
+        openAuthPage,
       }}
     >
       {children}

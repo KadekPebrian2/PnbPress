@@ -1,3 +1,4 @@
+from typing import Optional
 from pydantic import BaseModel, Field
 
 
@@ -28,6 +29,7 @@ class UserOut(BaseModel):
     nama: str
     email: str
     role: str
+    picture: Optional[str] = None
 
     class Config:
         from_attributes = True

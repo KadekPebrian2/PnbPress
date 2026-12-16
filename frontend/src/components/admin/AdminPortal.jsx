@@ -269,7 +269,15 @@ export default function AdminPortal() {
 
       {/* SIDEBAR */}
       <aside>
-        <div className="br" style={{ justifyContent: 'center' }}>
+        <div
+          className="br"
+          style={{
+            justifyContent: 'center',
+            paddingBottom: '16px',
+            marginBottom: '6px',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.14)',
+          }}
+        >
           <PnbEmblem height={62} className="pnb-logo-sq" />
         </div>
 
@@ -514,7 +522,7 @@ export default function AdminPortal() {
               </p>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: selectedManuscript ? '1fr 410px' : '1fr', gap: '20px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
               {/* LIST TABLE */}
               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '18px' }}>
                 <b style={{ fontSize: '14px', color: '#0f172a', display: 'block', marginBottom: '12px' }}>
@@ -628,16 +636,63 @@ export default function AdminPortal() {
 
               {/* INSPECTION SIDE PANE (FR-04 & FR-05) */}
               {selectedManuscript && (
-                <div style={{ background: '#fff', border: '1px solid #cbd5e1', borderRadius: '14px', padding: '18px', height: 'fit-content', boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                    <div>
-                      <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', fontWeight: '700' }}>
-                        {selectedManuscript.kode_referensi}
-                      </span>
-                      <h3 style={{ fontSize: '15px', color: '#0f172a', marginTop: '4px' }}>{selectedManuscript.judul}</h3>
+                <div
+                  style={{
+                    position: 'fixed',
+                    inset: 0,
+                    background: 'rgba(15, 23, 42, 0.55)',
+                    backdropFilter: 'blur(2px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1100,
+                    padding: '20px',
+                  }}
+                  onClick={() => setSelectedManuscript(null)}
+                >
+                  <div
+                    style={{
+                      background: '#fff',
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '16px',
+                      padding: '22px 24px',
+                      width: '100%',
+                      maxWidth: '680px',
+                      maxHeight: '88vh',
+                      overflowY: 'auto',
+                      boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.28)',
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '14px', paddingBottom: '12px', borderBottom: '1px solid #e2e8f0' }}>
+                      <div>
+                        <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', padding: '3px 8px', borderRadius: '5px', fontWeight: '700' }}>
+                          {selectedManuscript.kode_referensi}
+                        </span>
+                        <h3 style={{ fontSize: '16.5px', color: '#0f172a', margin: '6px 0 0', lineHeight: 1.35 }}>{selectedManuscript.judul}</h3>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Tutup panel tinjau"
+                        onClick={() => setSelectedManuscript(null)}
+                        style={{
+                          width: '32px',
+                          height: '32px',
+                          borderRadius: '8px',
+                          background: '#f1f5f9',
+                          border: '1px solid #e2e8f0',
+                          color: '#334155',
+                          fontSize: '15px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          display: 'grid',
+                          placeItems: 'center',
+                        }}
+                      >
+                        ✕
+                      </button>
                     </div>
-                    <button onClick={() => setSelectedManuscript(null)} style={{ background: 'none', border: 0, fontSize: '16px', cursor: 'pointer' }}>✕</button>
-                  </div>
 
                   <div style={{ fontSize: '12px', color: '#475569', marginBottom: '14px', display: 'grid', gap: '4px' }}>
                     <div>
@@ -856,6 +911,7 @@ export default function AdminPortal() {
                       </button>
                     </div>
                   )}
+                  </div>
                 </div>
               )}
             </div>

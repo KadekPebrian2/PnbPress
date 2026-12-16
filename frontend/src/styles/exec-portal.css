@@ -149,8 +149,7 @@
   align-items: center;
   gap: 12px;
   padding: 0 clamp(14px, 2.5vw, 32px);
-  background: rgba(255, 255, 255, .85);
-  backdrop-filter: blur(14px);
+  background: rgba(255, 255, 255, .96);
   border-bottom: 1px solid var(--bd);
   z-index: 20;
 }
@@ -308,20 +307,20 @@
 .exec-shell #v {
   max-width: 1180px;
   margin: 0 auto;
-  animation: vin .45s var(--e);
+  animation: vin .16s var(--e);
 }
 
 @keyframes vin {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(6px);
   }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(.985);
+    transform: translateY(8px);
   }
 }
 
@@ -338,23 +337,7 @@
 }
 
 .exec-shell #v > * {
-  animation: rise .5s var(--e) both;
-}
-
-.exec-shell #v > :nth-child(2) {
-  animation-delay: .05s;
-}
-
-.exec-shell #v > :nth-child(3) {
-  animation-delay: .1s;
-}
-
-.exec-shell #v > :nth-child(4) {
-  animation-delay: .15s;
-}
-
-.exec-shell #v > :nth-child(5) {
-  animation-delay: .2s;
+  animation: rise .18s var(--e) both;
 }
 
 .exec-shell .bc {
@@ -611,7 +594,7 @@
   background: var(--navy);
   border-radius: 9px;
   transform-origin: left;
-  animation: grow .9s .15s var(--e) both;
+  animation: grow .25s var(--e) both;
 }
 
 .exec-shell .pr.g i { background: #16a34a; }
@@ -1294,7 +1277,7 @@
   white-space: nowrap;
   font-size: 11px;
   font-weight: 600;
-  animation: grow .9s .15s var(--e) both;
+  animation: grow .25s var(--e) both;
   transform-origin: left;
   min-width: fit-content;
 }

@@ -1,9 +1,14 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth, ROLES } from '../context/AuthContext';
 
 export default function ProfileMenu({ open, onClose, placement = 'top-right' }) {
   const { currentUser, logout, setViewPublicLanding } = useAuth();
+  const [avatarError, setAvatarError] = useState(false);
   const ref = useRef(null);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [currentUser?.picture]);
 
   useEffect(() => {
     if (!open) return;
@@ -28,11 +33,13 @@ export default function ProfileMenu({ open, onClose, placement = 'top-right' }) 
   return (
     <div className={`role-pop ${placement === 'bottom-left' ? 'bottom-left' : ''}`} ref={ref} role="menu">
       <div className="rp-hd" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-        {currentUser?.picture ? (
+        {currentUser?.picture && !avatarError ? (
           <img
             src={currentUser.picture}
             alt={currentUser?.name || 'Profil'}
-            style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+            referrerPolicy="no-referrer"
+            onError={() => setAvatarError(true)}
+            style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0, display: 'block' }}
           />
         ) : (
           <div

@@ -19,26 +19,49 @@ export function ManuscriptProvider({ children }) {
     }, 4500);
   };
 
+  const userId = currentUser?.id;
+  const userRole = currentUser?.role;
+
   const refreshManuscripts = useCallback(async () => {
     const token = getAuthToken();
-    if (!token || !currentUser) {
+    if (!token || !userId) {
       setManuscripts([]);
       return;
     }
 
-    setLoading(true);
+    const cacheKey = `pnb_naskah_cache_${userId}_${userRole || 'user'}`;
+    let hasCached = false;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) {
+          setManuscripts(parsed);
+          hasCached = true;
+        }
+      }
+    } catch {
+      // Abaikan error sessionStorage
+    }
+
+    if (!hasCached) setLoading(true);
     try {
       const res = await api.listNaskah();
       const list = Array.isArray(res) ? res : res?.items || res?.data || [];
       setManuscripts(list);
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(list));
+      } catch {
+        // Abaikan jika kuota storage penuh
+      }
     } catch (err) {
       console.error('Gagal mengambil daftar naskah dari server:', err);
       notify('Gagal Memuat Data', err.message || 'Tidak dapat terhubung ke server.', 'warning');
-      setManuscripts([]);
+      if (!hasCached) setManuscripts([]);
     } finally {
       setLoading(false);
     }
-  }, [currentUser]);
+  }, [userId, userRole]);
 
   useEffect(() => {
     refreshManuscripts();
