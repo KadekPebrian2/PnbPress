@@ -4,7 +4,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
-
+from ..services.storage_service import materialize_temp_file, save_upload_file
 from ..core.config import settings
 from ..core.database import get_db
 from ..core.security import get_current_user, require_roles
@@ -309,7 +309,18 @@ def get_riwayat_status_naskah(
         "riwayat": riwayat_items,
     }
 
-
+def _run_ai_from_storage(naskah_id: str, filename: str) -> None:
+    temp_path = materialize_temp_file("private", "naskah", filename)
+    if not temp_path:
+        return
+    try:
+        run_ai_evaluation_background(naskah_id, str(temp_path))
+    finally:
+        try:
+            if temp_path.exists() and str(settings.LOCAL_STORAGE_DIR) not in str(temp_path):
+                temp_path.unlink()
+        except OSError:
+            pass
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def submit_naskah(
     background_tasks: BackgroundTasks,
@@ -382,7 +393,7 @@ async def submit_naskah(
 
     # Jadwalkan Modul AI (NLP + Fuzzy Sugeno) secara asinkron (PRD Sec 5.4)
     stored_path = str(settings.LOCAL_STORAGE_DIR / "private" / "naskah" / saved_filename)
-    background_tasks.add_task(run_ai_evaluation_background, naskah.id, stored_path)
+    background_tasks.add_task(_run_ai_from_storage, naskah.id, saved_filename)
 
     return _serialize_naskah(naskah, current_user.role)
 
@@ -490,7 +501,7 @@ async def reupload_initial_naskah(
     db.refresh(naskah)
 
     stored_path = str(settings.LOCAL_STORAGE_DIR / "private" / "naskah" / saved_filename)
-    background_tasks.add_task(run_ai_evaluation_background, naskah.id, stored_path)
+    background_tasks.add_task(_run_ai_from_storage, naskah.id, saved_filename)
 
     return _serialize_naskah(naskah, current_user.role)
 
