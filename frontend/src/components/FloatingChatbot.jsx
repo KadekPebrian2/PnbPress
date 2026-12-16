@@ -6,22 +6,59 @@ const SESSION_STORAGE_KEY = 'pnb_press_chat_session';
 const INITIAL_MESSAGE = {
   role: 'assistant',
   isMe: false,
-  text: 'Halo! Saya Asisten Virtual PNB Press. Ada yang bisa saya bantu seputar alur penerbitan buku, syarat naskah, MoU, ISBN, atau katalog kami?'
+  text: 'Halo! Saya Asisten Virtual PNB Press.\n\nAda yang bisa saya bantu seputar alur penerbitan buku, syarat naskah, MoU, ISBN, atau katalog kami?'
 };
 
 // Fallback Knowledge Base + Guardrails sisi klien bila server backend offline
 const OFFLINE_KB = [
-  [/\b(halo|hai|hi|selamat\s*(pagi|siang|sore|malam)|om\s*swastiastu)\b/i, 'Halo! Ada yang bisa saya bantu seputar penerbitan buku atau katalog digital di PNB Press Politeknik Negeri Bali?'],
-  [/\b(co-author|tim|anggota|bersama)\b/i, 'Jika memilih "Penulis Tim / Bersama", Anda dapat menambahkan biodata anggota tim langsung pada form tanpa mengharuskan anggota tim mendaftar akun PNB Press.'],
-  [/\b(mou|perjanjian|tandatangan|tte)\b/i, 'Setelah naskah lolos verifikasi awal, unduh template MoU di menu Dokumen MoU, tandatangani (basah/TTE), lalu unggah kembali berkas PDF bertanda tangan ke sistem.'],
-  [/\b(isbn|pra-isbn|perpusnas|katalog)\b/i, 'Setelah pembayaran divalidasi Admin, buku berstatus "Proses Pengajuan ISBN" dan dapat langsung tayang di Katalog Publik (Pra-ISBN) hingga nomor ISBN resmi Perpusnas RI diterbitkan.'],
-  [/\b(biaya|bayar|pembayaran|administrasi|transfer|rekening|blu|1\.?500)\b/i, 'Biaya administrasi paket standar sebesar Rp 1.500.000 ditransfer ke rekening resmi BLU Politeknik Negeri Bali (Bank BPD Bali / BNI 012-02-04-12345-6) setelah draft di-ACC, lalu unggah bukti bayar di menu Administrasi & Bayar.'],
-  [/\b(draft|draf|revisi|acc|layout|cover|sampul)\b/i, 'Jika draf layout dan cover selesai diproses, Anda menerima email notifikasi atas nama PNB Press. Tinjau draf di menu Tinjauan Draft untuk mengajukan revisi atau menekan tombol ACC.'],
-  [/\b(beli|wa|whatsapp|pesan)\b/i, 'Untuk membeli buku di Katalog Publik, klik kartu buku yang diminati lalu tekan "Beli via WA". Pesan otomatis berisi Kode Referensi dan Judul Buku akan langsung dibuat.'],
-  [/\b(ai|fuzzy|sugeno|nlp|plagiasi|kemiripan|tfidf|cek\s*naskah)\b/i, 'Modul AI Cek Naskah menghitung jumlah halaman, memeriksa kelengkapan 6 struktur buku, mengukur kemiripan internal (Sastrawi + TF-IDF Cosine Similarity), dan menghitung skor kelayakan (0–100) dengan Logika Fuzzy Sugeno Orde Nol.'],
-  [/\b(kontak|alamat|email|lokasi|sekretariat)\b/i, 'Sekretariat PNB Press berada di Gedung P3M, Kampus Politeknik Negeri Bali, Bukit Jimbaran, Bali - 80364. Email: press@pnb.ac.id.'],
-  [/\b(alur|tahap|tahapan|status|langkah|proses\s*terbit|menerbitkan)\b/i, 'Alur penerbitan PNB Press terbagi 8 tahap: (1) Pengecekan Awal AI & Admin, (2) Unggah/TTD MoU, (3) Antrean Produksi, (4) Review Draft Layout & Cover, (5) Revisi Draft bila perlu, (6) Pembayaran Administrasi pasca-ACC, (7) Pengajuan ISBN & Tayang Pra-ISBN, dan (8) Selesai / Siap Terbit ber-ISBN resmi.'],
-  [/\b(syarat|struktur|komponen|format|docx|pdf|halaman|naskah|ajukan)\b/i, 'Klik "Ajukan Naskah Baru" di Dashboard Penulis. Unggah naskah (.docx/.pdf maks. 50 MB) yang memuat 6 struktur standar buku (Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, Profil Penulis). Modul AI kami akan mengecek kelayakan awal secara otomatis.']
+  [
+    /\b(halo|hai|hi|selamat\s*(pagi|siang|sore|malam)|om\s*swastiastu)\b/i,
+    'Halo! Saya Asisten Virtual PNB Press Politeknik Negeri Bali.\n\nSilakan pilih topik atau tanyakan seputar:\n• Syarat & pengajuan naskah baru\n• Alur 8 tahapan penerbitan buku\n• Dokumen MoU, revisi draft, & pengurusan ISBN\n• Pembelian buku melalui Katalog PNB Press'
+  ],
+  [
+    /\bmou\b.*\bisbn\b|\bisbn\b.*\bmou\b/i,
+    'Berikut ketentuan dokumen MoU dan pengurusan ISBN di PNB Press:\n\n• Proses MoU:\n  1. Unduh template MoU pada tab "Dokumen MoU" setelah lolos verifikasi awal Admin.\n  2. Tandatangani secara basah atau TTE, lalu unggah kembali dalam format PDF.\n\n• Proses Pengajuan ISBN:\n  1. Setujui (ACC) draft layout & cover, lalu unggah bukti transfer administrasi Rp 1.500.000.\n  2. Buku langsung tayang di Katalog Publik sebagai Pra-ISBN hingga nomor ISBN resmi Perpusnas RI terbit.'
+  ],
+  [
+    /\b(co-author|tim|anggota|bersama|penulis\s*pendamping)\b/i,
+    'Ketentuan akun untuk Penulis Pendamping (Co-Author):\n\n• Tidak wajib memiliki akun di web PNB Press.\n• Hanya Penulis Utama (koresponden) yang wajib mendaftar akun dan mengunggah naskah.\n• Pada form Pengajuan Naskah, pilih opsi "Penulis Tim / Bersama" lalu isikan biodata anggota tim langsung pada formulir.'
+  ],
+  [
+    /\b(mou|perjanjian|tandatangan|tte)\b/i,
+    'Waktu dan alur penyelesaian dokumen Perjanjian Kerjasama (MoU):\n\n1. Dokumen MoU dapat diunduh setelah naskah lolos verifikasi awal dari Admin PNB Press.\n2. Buka tab "Dokumen MoU" di Dashboard Penulis dan unduh template MoU resmi.\n3. Tandatangani (basah atau TTE), lalu unggah kembali dalam format PDF.'
+  ],
+  [
+    /\b(isbn|pra-isbn|perpusnas|katalog|tayang)\b/i,
+    'Waktu penayangan buku di Katalog Publik PNB Press:\n\n1. Buku mulai tayang di Katalog Publik dengan status "Pra-ISBN" setelah bukti pembayaran administrasi divalidasi Admin.\n2. Setelah nomor ISBN resmi terbit dari Perpusnas RI dan diinput ke sistem, status diperbarui menjadi "Selesai / Siap Terbit".'
+  ],
+  [
+    /\b(biaya|bayar|pembayaran|administrasi|transfer|rekening|blu|1\.?500)\b/i,
+    'Rincian biaya administrasi penerbitan dan mekanismenya:\n\n• Nominal Biaya: Rp 1.500.000 (paket standar penerbitan vokasi).\n• Waktu Pembayaran: Dilakukan setelah Anda menekan tombol ACC pada draft layout & cover.\n• Rekening Tujuan: BLU Politeknik Negeri Bali (Bank BPD Bali / BNI 012-02-04-12345-6).\n• Konfirmasi: Unggah bukti transfer pada menu "Administrasi & Bayar".'
+  ],
+  [
+    /\b(draft|draf|revisi|acc|layout|cover|sampul)\b/i,
+    'Alur peninjauan Draft Layout & Cover:\n\n1. Tim Produksi menyelesaikan layout & desain sampul, lalu sistem mengirim notifikasi email resmi atas nama PNB Press.\n2. Tinjau hasilnya di menu "Tinjauan Draft".\n3. Pilih "Ajukan Catatan Revisi" bila perlu perbaikan, atau klik "ACC" untuk lanjut ke tahap pembayaran administrasi.'
+  ],
+  [
+    /\b(beli|wa|whatsapp|pesan)\b/i,
+    'Cara memesan buku ber-ISBN di Katalog PNB Press:\n\n1. Buka halaman Katalog Buku Publik (tanpa perlu login).\n2. Klik buku yang diminati untuk membaca sinopsis dan harga.\n3. Tekan tombol "Beli via WA" untuk terhubung ke WhatsApp dengan format pesan otomatis (Kode Referensi & Judul Buku).'
+  ],
+  [
+    /\b(ai|fuzzy|sugeno|nlp|plagiasi|kemiripan|tfidf|cek\s*naskah)\b/i,
+    'Modul AI Cek Naskah PNB Press bekerja otomatis saat naskah diunggah melalui 4 tahap:\n\n1. Ekstraksi dokumen PDF/DOCX dan penghitungan jumlah halaman.\n2. Pemindaian kelengkapan 6 struktur standar buku.\n3. Pengukuran kemiripan teks internal menggunakan TF-IDF & Cosine Similarity (Sastrawi).\n4. Penilaian kelayakan akhir (0–100) dengan Logika Fuzzy Sugeno Orde Nol (90: Lolos, 60: Cek Manual/Revisi Minor, 30: Tidak Memenuhi Standar).'
+  ],
+  [
+    /\b(kontak|alamat|email|lokasi|sekretariat)\b/i,
+    'Kontak & Sekretariat Redaksi PNB Press:\n\n• Alamat: Gedung P3M, Kampus Politeknik Negeri Bali, Bukit Jimbaran, Bali - 80364\n• Email Resmi: press@pnb.ac.id\n• Jam Layanan: Senin–Jumat, 08.00–16.00 WITA'
+  ],
+  [
+    /\b(alur|tahap|tahapan|status|langkah|proses\s*terbit|menerbitkan)\b/i,
+    'Alur penerbitan buku di PNB Press terdiri dari 8 tahapan:\n\n1. Menunggu Pengecekan Awal (Skrining AI & Admin)\n2. Menunggu MoU Penulis\n3. MoU Diterima & Review Produksi\n4. Menunggu Feedback Penulis (Draft Layout & Cover)\n5. Revisi Draft (bila diperlukan)\n6. Menunggu Pembayaran Administrasi (setelah ACC)\n7. Proses Pengajuan ISBN & Tayang Katalog Pra-ISBN\n8. Selesai / Siap Terbit ber-ISBN resmi Perpusnas RI'
+  ],
+  [
+    /\b(syarat|struktur|komponen|format|docx|pdf|halaman|naskah|ajukan)\b/i,
+    'Berikut syarat dan cara pengajuan naskah baru di PNB Press:\n\n• Menu Pengajuan: Klik "Ajukan Naskah Baru" di Dashboard Penulis.\n• Format & Ukuran: File .docx atau .pdf (maksimal 50 MB).\n• Wajib memuat 6 struktur standar buku:\n  1. Halaman Judul\n  2. Kata Pengantar\n  3. Daftar Isi\n  4. Bab / Isi Utama\n  5. Daftar Pustaka\n  6. Profil Penulis\n\nModul AI kami akan mengecek kelayakan awal naskah secara otomatis.'
+  ]
 ];
 
 const DOMAIN_REGEX = /\b(pnb|press|buku|naskah|terbit|menerbitkan|penerbit|penerbitan|isbn|pra-isbn|mou|draft|draf|revisi|acc|katalog|penulis|co-author|author|admin|direktur|jurusan|vokasi|politeknik|bali|bayar|pembayaran|biaya|transfer|rekening|blu|ai|fuzzy|sugeno|nlp|plagiasi|kemiripan|beli|wa|whatsapp|login|daftar|register|akun|layout|cover|sampul|sinopsis|dokumen|pdf|docx|kontak|alamat|email|panduan|faq|halo|hai|hi|makasih|terima\s*kasih)\b/i;
@@ -31,7 +68,7 @@ function getOfflineGuardrailReply(query) {
     if (pattern.test(query)) return reply;
   }
   if (!DOMAIN_REGEX.test(query)) {
-    return 'Maaf, saya adalah Asisten Virtual khusus PNB Press Politeknik Negeri Bali. Saya hanya dapat menjawab pertanyaan seputar layanan penerbitan buku, alur pengajuan naskah, MoU, ISBN, dan katalog PNB Press.';
+    return 'Maaf, saya adalah Asisten Virtual khusus PNB Press Politeknik Negeri Bali.\n\nSaya hanya dapat membantu menjawab pertanyaan seputar:\n• Syarat & pengajuan naskah buku\n• Alur 8 tahapan penerbitan & dokumen MoU\n• Pengecekan AI, revisi draft, pembayaran, & pengurusan ISBN\n• Pembelian buku di Katalog PNB Press';
   }
   return 'Untuk informasi spesifik terkait layanan PNB Press tersebut, silakan cek menu Panduan & FAQ atau hubungi Sekretariat PNB Press melalui email press@pnb.ac.id.';
 }
@@ -146,7 +183,11 @@ export default function FloatingChatbot({ modeLabel = 'Tanya seputar alur penerb
 
         <div className="pnb-cm" ref={chatMessagesRef}>
           {chatMessages.map((m, i) => (
-            <div key={i} className={`pnb-m ${m.isMe ? 'me' : 'bot'}`}>
+            <div
+              key={i}
+              className={`pnb-m ${m.isMe ? 'me' : 'bot'}`}
+              style={{ whiteSpace: 'pre-line' }}
+            >
               {m.text}
             </div>
           ))}
@@ -174,6 +215,7 @@ export default function FloatingChatbot({ modeLabel = 'Tanya seputar alur penerb
         >
           <input
             ref={chatInputRef}
+            maxLength={1000}
             placeholder="Tulis pertanyaan seputar PNB Press..."
             autoComplete="off"
             value={chatInput}
