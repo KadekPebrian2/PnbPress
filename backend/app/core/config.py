@@ -9,7 +9,7 @@ except ImportError:
         return False
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", override=True)
 
 _DEFAULT_SECRETS = {
     "",
@@ -23,8 +23,6 @@ _DEFAULT_SECRETS = {
 class Settings:
     """
     Pusat konfigurasi aplikasi Backend PNB Press dari file backend/.env.
-    Semua kredensial rahasia (Database, JWT Secret, SMTP, Gemini API Key) hanya
-    disimpan di sisi server dan tidak pernah diekspos ke folder frontend/.
     """
 
     APP_NAME: str = os.getenv("APP_NAME", "PNB Press API")
@@ -50,14 +48,24 @@ class Settings:
     ]
 
     # Object Storage (Local atau Supabase Storage Bucket)
-    STORAGE_MODE: str = os.getenv("STORAGE_MODE", "local")
-    LOCAL_STORAGE_DIR: Path = Path(os.getenv("LOCAL_STORAGE_DIR", str(BASE_DIR / "storage")))
-    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
-    SUPABASE_SERVICE_KEY: str = os.getenv("SUPABASE_SERVICE_KEY", "")
-    SUPABASE_PRIVATE_BUCKET: str = os.getenv("SUPABASE_PRIVATE_BUCKET", "pnb-private-docs")
-    SUPABASE_PUBLIC_BUCKET: str = os.getenv("SUPABASE_PUBLIC_BUCKET", "pnb-public-covers")
+    STORAGE_MODE: str = os.getenv("STORAGE_MODE", "local").strip().strip('"').strip("'").lower()
+    _raw_storage_dir: str = os.getenv("LOCAL_STORAGE_DIR", "./storage").strip().strip('"').strip("'")
+    _storage_path: Path = Path(_raw_storage_dir)
+    LOCAL_STORAGE_DIR: Path = (
+        _storage_path if _storage_path.is_absolute() else (BASE_DIR / _storage_path).resolve()
+    )
+    _raw_sb_url: str = os.getenv("SUPABASE_URL", "").strip().strip('"').strip("'").rstrip("/")
+    SUPABASE_URL: str = _raw_sb_url.split("/rest/v1")[0].rstrip("/")
+    SUPABASE_SERVICE_KEY: str = os.getenv("SUPABASE_SERVICE_KEY", "").strip().strip('"').strip("'")
+    SUPABASE_PRIVATE_BUCKET: str = os.getenv("SUPABASE_PRIVATE_BUCKET", "pnb-private-docs").strip().strip('"').strip("'")
+    SUPABASE_PUBLIC_BUCKET: str = os.getenv("SUPABASE_PUBLIC_BUCKET", "pnb-public-covers").strip().strip('"').strip("'")
+    
+    SUPABASE_URL: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    SUPABASE_SERVICE_KEY: str = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+    SUPABASE_PRIVATE_BUCKET: str = os.getenv("SUPABASE_PRIVATE_BUCKET", "pnb-private-docs").strip()
+    SUPABASE_PUBLIC_BUCKET: str = os.getenv("SUPABASE_PUBLIC_BUCKET", "pnb-public-covers").strip()
 
-    # Opsional: Gemini API Free Tier (aistudio.google.com) untuk Chatbot/Review Ringkasan
+    # Opsional: Gemini API Free Tier
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
