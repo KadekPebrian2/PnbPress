@@ -1,5 +1,6 @@
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
 from ..core.database import get_db
@@ -8,6 +9,7 @@ from ..models.models import Naskah, User
 from ..services.storage_service import (
     PRIVATE_FOLDERS,
     PUBLIC_FOLDERS,
+    download_supabase_bytes,
     generate_signed_token,
     get_file_path,
     save_upload_file,
@@ -35,6 +37,16 @@ def get_public_file(folder: str, filename: str):
     """Akses berkas publik (misalnya Cover Final Katalog Buku)."""
     if folder not in PUBLIC_FOLDERS:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bukan folder publik.")
+
+    sb_file = download_supabase_bytes("public", folder, filename)
+    if sb_file is not None:
+        content, content_type = sb_file
+        return Response(
+            content=content,
+            media_type=content_type,
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
+
     path = get_file_path("public", folder, filename)
     return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
 
@@ -82,7 +94,21 @@ def download_private_file(
             detail="Signed URL tidak valid atau sudah kedaluwarsa.",
         )
 
-    path = get_file_path("private", folder, filename)
+    safe_name = Path(filename).name
+    sb_file = download_supabase_bytes("private", folder, safe_name)
+    if sb_file is not None:
+        content, content_type = sb_file
+        return Response(
+            content=content,
+            media_type=content_type,
+            headers={
+                "Content-Disposition": f'inline; filename="{safe_name}"',
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    path = get_file_path("private", folder, safe_name)
     return FileResponse(
         path,
         filename=path.name,
