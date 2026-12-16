@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import inspect, text
 
 from .core.config import settings
 from .core.database import Base, SessionLocal, engine
@@ -13,6 +14,15 @@ from .services.storage_service import ensure_storage_dirs
 async def lifespan(app: FastAPI):
     """Inisialisasi tabel PostgreSQL/SQLite, direktori storage, dan seeder PRD saat startup."""
     Base.metadata.create_all(bind=engine)
+    try:
+        inspector = inspect(engine)
+        if "users" in inspector.get_table_names():
+            user_cols = [col["name"] for col in inspector.get_columns("users")]
+            if "picture" not in user_cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN picture TEXT"))
+    except Exception as exc:
+        print(f"[WARN] Gagal migrasi kolom users.picture: {exc}")
     ensure_storage_dirs()
     db = SessionLocal()
     try:

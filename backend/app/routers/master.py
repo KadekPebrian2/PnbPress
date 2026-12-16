@@ -1,7 +1,7 @@
 from typing import Optional
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from ..core.config import settings
 from ..core.database import get_db
@@ -29,8 +29,16 @@ def list_public_katalog(
     Menampilkan buku yang berstatus tayang (is_published=True) atau Selesai/Siap Terbit,
     lengkap dengan tautan otomatis 'Beli via WA'.
     """
-    query = db.query(Naskah).filter(
-        (Naskah.is_published == True) | (Naskah.status == "Selesai / Siap Terbit")  # noqa: E712
+    query = (
+        db.query(Naskah)
+        .options(
+            joinedload(Naskah.penulis_utama),
+            joinedload(Naskah.jurusan),
+            selectinload(Naskah.anggota_penulis),
+        )
+        .filter(
+            (Naskah.is_published == True) | (Naskah.status == "Selesai / Siap Terbit")  # noqa: E712
+        )
     )
 
     if kategori and kategori != "Semua Kategori":

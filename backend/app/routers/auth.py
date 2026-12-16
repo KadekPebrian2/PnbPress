@@ -128,6 +128,7 @@ def login_with_google(
 
     email = idinfo["email"].strip().lower()
     nama_google = idinfo.get("name") or email.split("@")[0]
+    picture_google = idinfo.get("picture")
 
     user = db.query(User).filter(User.email == email).first()
 
@@ -138,6 +139,17 @@ def login_with_google(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Akun ini terdaftar sebagai '{user.role}'. Silakan login melalui portal resmi.",
             )
+        updated = False
+        if nama_google and (user.password_hash == "google_oauth_only" or not user.nama):
+            if user.nama != nama_google:
+                user.nama = nama_google
+                updated = True
+        if picture_google and user.picture != picture_google:
+            user.picture = picture_google
+            updated = True
+        if updated:
+            db.commit()
+            db.refresh(user)
     else:
         # Daftarkan Penulis baru secara otomatis ke Supabase
         user = User(
@@ -145,6 +157,7 @@ def login_with_google(
             email=email,
             password_hash="google_oauth_only",
             role="penulis",
+            picture=picture_google,
         )
         db.add(user)
         db.commit()
@@ -159,5 +172,6 @@ def login_with_google(
             "nama": user.nama,
             "email": user.email,
             "role": user.role,
+            "picture": user.picture,
         },
     }

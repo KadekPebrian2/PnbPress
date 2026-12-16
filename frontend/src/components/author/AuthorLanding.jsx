@@ -39,7 +39,11 @@ const FAQ_ITEMS = [
 ];
 
 export default function AuthorLanding() {
-  const { login, setViewPublicLanding, currentUser, showToast } = useAuth();
+  const { login, logout, setViewPublicLanding, openAuthPage, currentUser, showToast } = useAuth();
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [currentUser?.picture]);
   const { manuscripts } = useManuscripts();
 
   const [activeCategory, setActiveCategory] = useState(null);
@@ -51,6 +55,7 @@ export default function AuthorLanding() {
   const [scrolled, setScrolled] = useState(false);
   const [activeNav, setActiveNav] = useState(0);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [publicBooks, setPublicBooks] = useState([]);
 
@@ -229,54 +234,125 @@ export default function AuthorLanding() {
               <button
                 className="acc"
                 aria-label="Menu akun"
+                title={currentUser ? `${currentUser.name} (${currentUser.roleLabel})` : 'Menu akun'}
+                style={{ overflow: 'hidden', padding: currentUser?.picture && !avatarError ? 0 : undefined }}
                 onClick={(e) => {
                   e.stopPropagation();
                   setAccountOpen(!accountOpen);
                 }}
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                  <circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
-                </svg>
-              </button>
-              <div className="dd" onClick={(e) => e.stopPropagation()}>
-                {currentUser && (
-                  <button onClick={() => setViewPublicLanding(false)}>
-                    <span>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+                {currentUser ? (
+                  currentUser.picture && !avatarError ? (
+                    <img
+                      src={currentUser.picture}
+                      alt={currentUser.name}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarError(true)}
+                      style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', display: 'block' }}
+                    />
+                  ) : (
+                    <span style={{ fontWeight: 700, fontSize: '0.85rem', letterSpacing: '0.02em' }}>
+                      {currentUser.avatar || (currentUser.name || 'U').slice(0, 2).toUpperCase()}
                     </span>
-                    Kembali ke {currentUser.roleLabel}
-                  </button>
+                  )
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                    <circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+                  </svg>
                 )}
-                <button onClick={() => login(ROLES.PENULIS)}>
-                  <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                  </span>
-                  Portal Penulis (Dosen/Umum)
-                </button>
-                <button onClick={() => login(ROLES.ADMIN)}>
-                  <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                  </span>
-                  Portal Admin PNB Press
-                </button>
-                <button onClick={() => login(ROLES.MITRA)}>
-                  <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-                  </span>
-                  Portal Mitra (Deepublish)
-                </button>
-                <button onClick={() => login(ROLES.DIREKTUR)}>
-                  <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                  </span>
-                  Dashboard Direktur
-                </button>
-                <button onClick={() => setViewPublicLanding(false)}>
-                  <span>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                  </span>
-                  Login / Daftar Penulis Mandiri
-                </button>
+              </button>
+              <div className="dd" onClick={(e) => e.stopPropagation()} style={currentUser ? { minWidth: '235px' } : undefined}>
+                {currentUser ? (
+                  <>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      padding: '8px 10px 10px',
+                      borderBottom: '1px solid #e5e7eb',
+                      marginBottom: '4px',
+                    }}>
+                      <div style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '50%',
+                        background: '#1e3a8a',
+                        color: '#ffffff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 700,
+                        fontSize: '0.82rem',
+                        flexShrink: 0,
+                        overflow: 'hidden',
+                      }}>
+                        {currentUser.picture && !avatarError ? (
+                          <img
+                            src={currentUser.picture}
+                            alt={currentUser.name}
+                            referrerPolicy="no-referrer"
+                            onError={() => setAvatarError(true)}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                        ) : (
+                          currentUser.avatar || (currentUser.name || 'U').slice(0, 2).toUpperCase()
+                        )}
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{
+                          fontWeight: 700,
+                          fontSize: '0.84rem',
+                          color: '#111827',
+                          lineHeight: 1.25,
+                          whiteSpace: 'normal',
+                          wordBreak: 'break-word',
+                        }}>
+                          {currentUser.name}
+                        </div>
+                        <div style={{
+                          fontSize: '0.73rem',
+                          color: '#6b7280',
+                          lineHeight: 1.3,
+                          marginTop: '2px',
+                          whiteSpace: 'normal',
+                          wordBreak: 'break-word',
+                        }}>
+                          {currentUser.email || currentUser.roleLabel}
+                        </div>
+                      </div>
+                    </div>
+                    <button onClick={() => { setAccountOpen(false); setViewPublicLanding(false); }}>
+                      <span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+                      </span>
+                      Kembali ke Dashboard
+                    </button>
+                    <button
+                      onClick={() => { setAccountOpen(false); logout(); }}
+                      style={{ color: '#dc2626' }}
+                    >
+                      <span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#dc2626" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                      </span>
+                      Keluar
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button onClick={() => openAuthPage('login')}>
+                      <span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+                      </span>
+                      Sign In (Masuk)
+                    </button>
+                    <button onClick={() => openAuthPage('register')}>
+                      <span>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                      </span>
+                      Sign Up (Daftar Penulis)
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -309,7 +385,11 @@ export default function AuthorLanding() {
               href="#ajukan"
               onClick={(e) => {
                 e.preventDefault();
-                login(ROLES.PENULIS);
+                if (currentUser) {
+                  setViewPublicLanding(false);
+                } else {
+                  openAuthPage('login');
+                }
               }}
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -634,7 +714,11 @@ export default function AuthorLanding() {
                 href="#ajukan"
                 onClick={(e) => {
                   e.preventDefault();
-                  login(ROLES.PENULIS);
+                  if (currentUser) {
+                    setViewPublicLanding(false);
+                  } else {
+                    openAuthPage('login');
+                  }
                 }}
               >
                 Mulai Ajukan Naskah →

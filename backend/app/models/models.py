@@ -35,6 +35,7 @@ class User(Base):
     email = Column(String(150), unique=True, nullable=False, index=True)
     password_hash = Column(Text, nullable=False)
     role = Column(String(20), nullable=False)  # penulis | admin_pnb | mitra | direktur
+    picture = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
     naskah_list = relationship("Naskah", back_populates="penulis_utama")

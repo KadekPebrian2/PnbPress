@@ -3,8 +3,10 @@ from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy.orm import Session
+
+from sqlalchemy.orm import Session, joinedload, selectinload
 from ..services.storage_service import materialize_temp_file, save_upload_file
+
 from ..core.config import settings
 from ..core.database import get_db
 from ..core.security import get_current_user, require_roles
@@ -157,7 +159,13 @@ def list_naskah(
     db: Session = Depends(get_db),
 ):
     """Ambil daftar naskah sesuai RBAC: Penulis melihat naskahnya sendiri; Admin/Mitra/Direktur melihat keseluruhan."""
-    query = db.query(Naskah)
+    query = db.query(Naskah).options(
+        joinedload(Naskah.penulis_utama),
+        joinedload(Naskah.jurusan),
+        selectinload(Naskah.anggota_penulis),
+        selectinload(Naskah.revisi_naskah),
+        selectinload(Naskah.riwayat_status_naskah),
+    )
     if current_user.role == "penulis":
         query = query.filter(Naskah.id_penulis == current_user.id)
     if status_filter:

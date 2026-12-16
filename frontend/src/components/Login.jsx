@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth, DUMMY_ACCOUNTS } from '../context/AuthContext';
 import PnbEmblem from './PnbEmblem';
 import { GoogleLogin } from '@react-oauth/google';
@@ -27,10 +27,17 @@ function GoogleIcon({ size = 18 }) {
 }
 
 export default function Login() {
-  const { login, loginWithCredentials, registerAccount, setViewPublicLanding, showToast, loginWithGoogle } = useAuth();
+  const { login, loginWithCredentials, registerAccount, setViewPublicLanding, showToast, loginWithGoogle, authMode } = useAuth();
   const enableGoogleLogin = import.meta.env.VITE_ENABLE_GOOGLE_LOGIN === 'true';
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [mode, setMode] = useState(authMode || 'login'); // 'login' | 'register'
+
+  useEffect(() => {
+    if (authMode === 'login' || authMode === 'register') {
+      setMode(authMode);
+    }
+  }, [authMode]);
   const [googleOpen, setGoogleOpen] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   // Login form state
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -59,10 +66,24 @@ export default function Login() {
 
   const handleGoogleSuccess = async (credentialResponse) => {
     setLoginError('');
+    setRegError('');
+    if (!credentialResponse?.credential) {
+      const msg = 'Token Google tidak diterima dari browser.';
+      setLoginError(msg);
+      setRegError(msg);
+      showToast(msg);
+      return;
+    }
+    setGoogleLoading(true);
     try {
       await loginWithGoogle(credentialResponse.credential);
     } catch (err) {
-      setLoginError(err.message || 'Login dengan Google gagal.');
+      const msg = err.message || 'Login dengan Google gagal.';
+      setLoginError(msg);
+      setRegError(msg);
+      showToast(msg);
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -91,16 +112,13 @@ export default function Login() {
       const registeredEmail = regEmail.trim();
       await registerAccount(regName, registeredEmail, regPass);
 
-      // Bersihkan form pendaftaran & arahkan ke tab "Masuk ke Akun"
+      // Bersihkan form pendaftaran; AuthContext otomatis masuk & mengarahkan ke halaman publik
       setRegName('');
       setRegEmail('');
       setRegPass('');
       setRegConfirm('');
       setRegAgree(false);
       setLoginError('');
-      setIdentifier(registeredEmail);
-      setPassword('');
-      setMode('login');
     } catch (err) {
       setRegError(err.message || 'Gagal mendaftarkan akun baru.');
     }
@@ -718,10 +736,32 @@ export default function Login() {
 
               <div className="auth-div">atau masuk dengan</div>
 
-              <button type="button" className="auth-google" onClick={() => setGoogleOpen(true)}>
-                <GoogleIcon />
-                <span>Masuk dengan Akun Google</span>
-              </button>
+              {enableGoogleLogin ? (
+                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+                  <GoogleLogin
+                    key="google-login"
+                    onSuccess={handleGoogleSuccess}
+                    onError={() => {
+                      const msg = 'Autentikasi Google dibatalkan atau gagal.';
+                      setLoginError(msg);
+                      showToast(msg);
+                    }}
+                    theme="outline"
+                    size="large"
+                    text="signin_with"
+                    shape="rectangular"
+                    width="400"
+                  />
+                  {googleLoading && (
+                    <span style={{ fontSize: '12px', color: '#475569' }}>Memverifikasi akun Google...</span>
+                  )}
+                </div>
+              ) : (
+                <button type="button" className="auth-google" onClick={() => setGoogleOpen(true)}>
+                  <GoogleIcon />
+                  <span>Masuk dengan Akun Google</span>
+                </button>
+              )}
 
               <div className="auth-switch">
                 Belum punya akun?{' '}
@@ -856,15 +896,24 @@ export default function Login() {
               <div className="auth-div">atau daftar melalui</div>
 
             {enableGoogleLogin && (
-            <div className="mt-4 flex justify-center">
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', marginTop: '8px' }}>
               <GoogleLogin
+                key="google-register"
                 onSuccess={handleGoogleSuccess}
-                onError={() => setLoginError('Autentikasi Google dibatalkan atau gagal.')}
+                onError={() => {
+                  const msg = 'Autentikasi Google dibatalkan atau gagal.';
+                  setRegError(msg);
+                  showToast(msg);
+                }}
                 theme="outline"
                 size="large"
-                text="signin_with"
+                text="signup_with"
                 shape="rectangular"
+                width="400"
               />
+              {googleLoading && (
+                <span style={{ fontSize: '12px', color: '#475569' }}>Memverifikasi akun Google...</span>
+              )}
             </div>
           )}
 
@@ -905,7 +954,11 @@ export default function Login() {
                     <button
                       type="button"
                       className="auth-mini-btn go"
-                      onClick={() => login(acc.role)}
+                      onClick={async () => {
+                        setLoginError('');
+                        const res = await login(acc.role);
+                        if (res && !res.ok) setLoginError(res.error);
+                      }}
                       title={`Langsung masuk sebagai ${acc.badge}`}
                     >
                       Masuk
