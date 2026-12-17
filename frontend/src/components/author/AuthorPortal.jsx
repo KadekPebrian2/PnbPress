@@ -227,7 +227,7 @@ export default function AuthorPortal() {
     setIsSubmitting(true);
     setAiProcessingModal({
       step: 1,
-      text: 'Mengunggah naskah ke server & menjalankan analisis AI (NLP + Fuzzy Sugeno)...'
+      text: 'Mengunggah naskah dan memproses berkas ke sistem...'
     });
 
     try {
@@ -524,8 +524,7 @@ export default function AuthorPortal() {
                 <div className="hb-text">
                   <h1>Selamat Datang, {currentUser?.name || 'Penulis PNB Press'}!</h1>
                   <p>
-                    Portal Pengajuan Naskah & Penerbitan Buku Resmi Politeknik Negeri Bali.
-                    Terhubung langsung dengan database Supabase, modul verifikasi AI (NLP & Fuzzy Sugeno), serta Tim Produksi PNB Press.
+                    Portal Pengajuan Naskah &amp; Penerbitan Buku Resmi Politeknik Negeri Bali.
                   </p>
                   <div className="hb-actions">
                     <button className="btn-pri" onClick={() => go('pengajuan')}>
@@ -886,8 +885,7 @@ export default function AuthorPortal() {
                 <div className="form-header">
                   <h2>Formulir Pengajuan Naskah Buku Baru</h2>
                   <p>
-                    Lengkapi metadata buku, data penulis utama & anggota tim co-author, serta unggah berkas naskah.
-                    Sistem akan memproses naskah dengan modul AI (NLP & Logika Fuzzy Sugeno Orde Nol) untuk pengecekan awal kelayakan.
+                    Lengkapi metadata buku, data penulis utama &amp; anggota tim co-author, serta unggah berkas naskah.
                   </p>
                 </div>
 
@@ -959,7 +957,8 @@ export default function AuthorPortal() {
                         <select value={kategoriPenulis} onChange={(e) => setKategoriPenulis(e.target.value)}>
                           {(KATEGORI_PENULIS || ['dosen', 'tendik', 'mahasiswa', 'umum']).map((item, idx) => {
                             const val = typeof item === 'string' ? item : item.value || item.id || item.kode;
-                            const lbl = typeof item === 'string' ? item.toUpperCase() : item.label || item.nama;
+                            const baseLbl = typeof item === 'string' ? item.toUpperCase() : item.label || item.nama;
+                            const lbl = val === 'umum' || val === 'tendik' ? baseLbl : `${baseLbl} PNB`;
                             return <option key={val || idx} value={val}>{lbl}</option>;
                           })}
                         </select>
@@ -970,9 +969,10 @@ export default function AuthorPortal() {
                       <div className="form-group">
                         <label>Jurusan / Unit Asal *</label>
                         <select value={jurusanPenulis} onChange={(e) => setJurusanPenulis(Number(e.target.value))}>
-                          {(JURUSAN_LIST || []).map((j) => (
-                            <option key={j.id} value={j.id}>{j.nama}</option>
-                          ))}
+                          {(JURUSAN_LIST || []).map((j) => {
+                            const isUmum = j.kode === 'UMUM' || String(j.nama || '').toLowerCase().includes('umum');
+                            return <option key={j.id} value={j.id}>{isUmum ? j.nama : `${j.nama} PNB`}</option>;
+                          })}
                         </select>
                       </div>
                       <div className="form-group">
@@ -1121,7 +1121,8 @@ export default function AuthorPortal() {
                                 >
                                   {(KATEGORI_PENULIS || ['dosen', 'tendik', 'mahasiswa', 'umum']).map((item, kIdx) => {
                                     const val = typeof item === 'string' ? item : item.value || item.id || item.kode;
-                                    const lbl = typeof item === 'string' ? item.toUpperCase() : item.label || item.nama;
+                                    const baseLbl = typeof item === 'string' ? item.toUpperCase() : item.label || item.nama;
+                                    const lbl = val === 'umum' || val === 'tendik' ? baseLbl : `${baseLbl} PNB`;
                                     return <option key={val || kIdx} value={val}>{lbl}</option>;
                                   })}
                                 </select>
@@ -1135,9 +1136,10 @@ export default function AuthorPortal() {
                                   value={ang.id_jurusan}
                                   onChange={(e) => updateAnggotaTim(idx, 'id_jurusan', Number(e.target.value))}
                                 >
-                                  {(JURUSAN_LIST || []).map((j) => (
-                                    <option key={j.id} value={j.id}>{j.nama}</option>
-                                  ))}
+                                  {(JURUSAN_LIST || []).map((j) => {
+                                    const isUmum = j.kode === 'UMUM' || String(j.nama || '').toLowerCase().includes('umum');
+                                    return <option key={j.id} value={j.id}>{isUmum ? j.nama : `${j.nama} PNB`}</option>;
+                                  })}
                                 </select>
                               </div>
                               <div className="form-group" style={{ marginBottom: 0 }}>
@@ -1445,12 +1447,27 @@ export default function AuthorPortal() {
         </div>
       </div>
 
-      {/* MODAL 1: PROSES AI SUBMIT NASKAH */}
+      {/* MODAL 1: PROSES SUBMIT NASKAH */}
       {aiProcessingModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200 }}>
-          <div style={{ background: '#fff', padding: '28px', borderRadius: '14px', maxWidth: '420px', width: '90%', textAlign: 'center' }}>
-            <h3 style={{ marginBottom: '10px' }}>Memproses Pengajuan Naskah</h3>
-            <p style={{ color: '#475569', fontSize: '14px' }}>{aiProcessingModal.text}</p>
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          onClick={() => setAiProcessingModal(null)}
+        >
+          <div
+            style={{ background: '#fff', padding: '24px', borderRadius: '14px', maxWidth: '420px', width: '100%', textAlign: 'center', position: 'relative' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="c-btn"
+              aria-label="Tutup"
+              onClick={() => setAiProcessingModal(null)}
+              style={{ position: 'absolute', top: '12px', right: '12px' }}
+            >
+              ✕
+            </button>
+            <h3 style={{ marginBottom: '10px', paddingRight: '24px' }}>Memproses Pengajuan Naskah</h3>
+            <p style={{ color: '#475569', fontSize: '14px', margin: 0 }}>{aiProcessingModal.text}</p>
           </div>
         </div>
       )}
@@ -1513,7 +1530,10 @@ export default function AuthorPortal() {
             style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3>Unggah MoU Bertanda Tangan</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <h3 style={{ margin: 0 }}>Unggah MoU Bertanda Tangan</h3>
+              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setMouUploadModalOpen(false)}>✕</button>
+            </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
               Naskah: <b>{activeDetailNaskah.judul}</b>
             </p>
@@ -1607,7 +1627,10 @@ export default function AuthorPortal() {
             style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3>Ajukan Catatan Revisi Draft</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <h3 style={{ margin: 0 }}>Ajukan Catatan Revisi Draft</h3>
+              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setRevisiModalOpen(false)}>✕</button>
+            </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 12px' }}>
               Tuliskan detail bagian layout atau cover yang perlu diperbaiki pada naskah <b>{activeDetailNaskah.judul}</b>:
             </p>
@@ -1640,7 +1663,10 @@ export default function AuthorPortal() {
             style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3>Unggah Bukti Pembayaran Administrasi</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <h3 style={{ margin: 0 }}>Unggah Bukti Pembayaran Administrasi</h3>
+              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setPaymentModalOpen(false)}>✕</button>
+            </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
               Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
             </p>
@@ -1671,7 +1697,10 @@ export default function AuthorPortal() {
             style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3>Unggah Ulang Naskah Perbaikan</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <h3 style={{ margin: 0 }}>Unggah Ulang Naskah Perbaikan</h3>
+              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setReuploadModalOpen(false)}>✕</button>
+            </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 10px' }}>
               Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
             </p>

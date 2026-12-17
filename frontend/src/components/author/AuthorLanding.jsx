@@ -21,8 +21,8 @@ const FAQ_ITEMS = [
     a: "Tidak wajib. Sesuai PRD PNB Press, penulis utama dapat menambahkan anggota tim langsung melalui formulir kepenulisan tim dengan mengisi Nama, Jurusan, Kategori (Dosen/Mahasiswa/Tendik/Umum), dan NIP/NIM/NIK tanpa mengharuskan co-author memiliki akun di sistem."
   },
   {
-    q: "Bagaimana cara kerja Modul AI Cek Naskah (NLP Lokal & Logika Fuzzy Sugeno)?",
-    a: "Modul AI melakukan ekstraksi metadata untuk menghitung jumlah halaman, memindai kelengkapan 6 struktur standar buku terbit (Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, Profil Penulis), mendeteksi kemiripan internal (TF-IDF & Cosine Similarity), serta menghitung Skor Kelayakan Akhir (0–100) menggunakan Logika Fuzzy Sugeno Orde Nol dengan aturan singleton 90 (Lolos), 60 (Revisi Minor/Cek Manual), dan 30 (Tidak Memenuhi Standar)."
+    q: "Bagaimana cara kerja pengecekan awal kelayakan naskah?",
+    a: "Sistem melakukan pemeriksaan otomatis terhadap jumlah halaman, kelengkapan 6 struktur standar buku terbit (Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, Profil Penulis), serta pengecekan kemiripan teks internal sebelum naskah ditinjau oleh Admin PNB Press."
   },
   {
     q: "Kapan dokumen Perjanjian Kerjasama (MoU) dapat diunduh dan ditandatangani?",
@@ -440,7 +440,7 @@ export default function AuthorLanding() {
               <ul className="misi" style={{ textAlign: 'left', padding: 0, margin: '0 0 24px 0', display: 'grid', gap: '14px' }}>
                 <li style={{ textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
                   <span style={{ background: '#e0e7ff', color: '#1e3a8a', width: '22px', height: '22px', borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: '800', flexShrink: 0, marginTop: '2px' }}>✓</span>
-                  <span style={{ fontSize: '14px', lineHeight: '1.65', color: '#334155' }}><b>Skrining Cerdas AI:</b> Menggunakan pemrosesan bahasa alami &amp; Logika Fuzzy Sugeno untuk validasi awal naskah.</span>
+                  <span style={{ fontSize: '14px', lineHeight: '1.65', color: '#334155' }}><b>Skrining Awal Terpadu:</b> Pemeriksaan kelengkapan struktur dan validasi awal naskah secara otomatis.</span>
                 </li>
                 <li style={{ textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
                   <span style={{ background: '#e0e7ff', color: '#1e3a8a', width: '22px', height: '22px', borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: '800', flexShrink: 0, marginTop: '2px' }}>✓</span>
@@ -835,7 +835,7 @@ export default function AuthorLanding() {
             <div>
               <h5>Layanan &amp; Regulasi</h5>
               <div className="fl">
-                <a href="#faq" onClick={() => setOpenFaqIndex(3)}>Skrining Otomatis AI (NLP &amp; Fuzzy)</a>
+                <a href="#faq" onClick={() => setOpenFaqIndex(3)}>Skrining Kelayakan Naskah</a>
                 <a href="#faq" onClick={() => setOpenFaqIndex(4)}>Perjanjian Kerjasama (MoU Resmi)</a>
                 <a href="#faq" onClick={() => setOpenFaqIndex(0)}>Penerbitan Berstandar ISBN Perpusnas</a>
                 <a href="#faq" onClick={() => setOpenFaqIndex(1)}>Pemesanan Buku Resmi via WhatsApp</a>
