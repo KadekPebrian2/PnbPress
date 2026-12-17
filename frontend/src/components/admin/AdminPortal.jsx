@@ -415,27 +415,6 @@ export default function AdminPortal() {
               </div>
             </div>
 
-            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px 24px', marginBottom: '24px' }}>
-              <h3 style={{ fontSize: '15px', color: '#0f172a', marginBottom: '4px' }}>Alur Kerja Utama Admin PNB Press:</h3>
-              <p style={{ fontSize: '12.5px', color: '#64748b', marginBottom: '14px' }}>
-                Berdasarkan PRD, tugas utama Admin PNB adalah menyaring naskah dengan bantuan hasil skor AI (NLP & Fuzzy Sugeno), mengunggah MoU resmi, memvalidasi bukti bayar, dan menayangkan buku ke katalog pra-ISBN.
-              </p>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button
-                  onClick={() => switchTab('verif_ai')}
-                  style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}
-                >
-                  Buka Verifikasi Naskah & Hasil AI ({countAwal})
-                </button>
-                <button
-                  onClick={() => switchTab('bayar')}
-                  style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db', padding: '8px 16px', borderRadius: '7px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}
-                >
-                  Cek Bukti Pembayaran Masuk ({countPayment})
-                </button>
-              </div>
-            </div>
-
             <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
                 <b style={{ fontSize: '14.5px', color: '#0f172a' }}>Naskah Masuk & Antrean Penerbitan Terkini</b>
@@ -518,7 +497,7 @@ export default function AdminPortal() {
             <div style={{ marginBottom: '18px' }}>
               <h2 style={{ fontSize: '18px', color: '#0f172a' }}>Verifikasi Kelayakan Naskah & Hasil Skrining AI</h2>
               <p style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Tinjau metadata naskah, jumlah halaman, kelengkapan 6 struktur buku, kemiripan teks, dan rekomendasi Logika Fuzzy Sugeno Orde Nol sebelum menyetujui dan mengunggah template MoU.
+                Tinjau metadata naskah, jumlah halaman, kelengkapan 6 struktur buku, kemiripan teks, dan skor kelayakan sebelum menyetujui dan mengunggah template MoU.
               </p>
             </div>
 
@@ -538,7 +517,7 @@ export default function AdminPortal() {
                         <th style={{ padding: '8px 10px' }}>Halaman</th>
                         <th style={{ padding: '8px 10px' }}>Struktur</th>
                         <th style={{ padding: '8px 10px' }}>Kemiripan</th>
-                        <th style={{ padding: '8px 10px' }}>Skor Fuzzy</th>
+                        <th style={{ padding: '8px 10px' }}>Skor Kelayakan</th>
                         <th style={{ padding: '8px 10px' }}>Status</th>
                         <th style={{ padding: '8px 10px' }}>Aksi</th>
                       </tr>
@@ -774,7 +753,7 @@ export default function AdminPortal() {
                         </div>
                       </div>
                       <div>
-                        <b>Kemiripan Teks (TF-IDF):</b> {selectedManuscript.ai_skor_kemiripan ?? '-'}% (Standar PNB: {'< 25%'})
+                        <b>Kemiripan Teks:</b> {selectedManuscript.ai_skor_kemiripan ?? '-'}% (Standar PNB: {'< 25%'})
                       </div>
                       {selectedManuscript.ai_catatan && (
                         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '8px', marginTop: '4px', fontSize: '11px', color: '#475569', lineHeight: 1.45 }}>

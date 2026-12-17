@@ -39,7 +39,7 @@ export const USER_PROFILES = {
     dept: 'Sekretariat Redaksi PNB Press',
     avatar: 'AP',
     portalTitle: 'Portal Admin PNB Press',
-    description: 'Verifikasi kelayakan naskah masuk, tinjauan hasil skor AI (NLP & Sugeno Fuzzy), unggah template MoU, validasi bukti transfer, dan publikasi pra-ISBN.'
+    description: 'Verifikasi kelayakan naskah masuk, tinjauan hasil skrining, unggah template MoU, validasi bukti transfer, dan publikasi pra-ISBN.'
   },
   [ROLES.MITRA]: {
     role: ROLES.MITRA,
