@@ -3264,6 +3264,17 @@ html {
   cursor: pointer;
 }
 
+.btn-action-suc.btn-belum-bayar {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.btn-action-suc.btn-belum-bayar:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
 .btn-action-warn {
   background: #f59e0b;
   color: #fff;

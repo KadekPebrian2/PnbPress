@@ -165,6 +165,38 @@ export default function DirectorPortal() {
       return matchKategori && matchSearch;
     });
   }, [statsSource, kategoriPenulisFilter, searchQuery]);
+// Data tabel rekap penulis — otomatis mengikuti Filter Jurusan, Tahun Terbit, Dari Tanggal, dan Sampai Tanggal di atas
+  const rekapPenulisRows = useMemo(() => {
+    const rows = [];
+
+    statsSource.forEach((m) => {
+      const kodeRef = m.kode_referensi || '-';
+      const judul = m.judul || '-';
+
+      if (m.nama_penulis_utama) {
+        rows.push({
+          kode_referensi: kodeRef,
+          judul,
+          peran: 'Penulis Utama',
+          nama_penulis: m.nama_penulis_utama,
+          kategori_penulis: m.kategori_penulis || '-'
+        });
+      }
+
+      (m.anggota_penulis || []).forEach((a) => {
+        if (!a?.nama_anggota) return;
+        rows.push({
+          kode_referensi: kodeRef,
+          judul,
+          peran: 'Anggota Penulis',
+          nama_penulis: a.nama_anggota,
+          kategori_penulis: a.kategori_penulis || a.kategori_anggota || a.kategori || '-'
+        });
+      });
+    });
+
+    return rows;
+  }, [statsSource]);
 
   // Export Excel (.xlsx) Multi-Sheet langsung dari Database Backend (FR-15)
   const handleExportExcel = async (includeKategori = false) => {
@@ -415,7 +447,7 @@ export default function DirectorPortal() {
                           }}
                         />
                       </div>
-                      <b style={{ textAlign: 'right', color: '#0f172a' }}>{j.totalBuku} Bku</b>
+                      <b style={{ textAlign: 'right', color: '#0f172a' }}>{j.totalBuku} Buku</b>
                     </div>
                   ))}
                 </div>
@@ -466,6 +498,71 @@ export default function DirectorPortal() {
                 >
                   Cetak Laporan PDF
                 </button>
+              </div>
+            </div>
+            {/* REKAP DAFTAR PENULIS UTAMA & ANGGOTA PENULIS */}
+            <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '20px 22px', marginTop: '20px' }}>
+              <div style={{ marginBottom: '14px' }}>
+                <b style={{ fontSize: '14.5px', color: '#0f172a', display: 'block', letterSpacing: '0.2px' }}>
+                  DAFTAR PENULIS UTAMA & ANGGOTA PENULIS
+                </b>
+                <small style={{ color: '#64748b' }}>
+                  Rekap penulis per naskah mengikuti Filter Jurusan, Tahun Terbit, dan rentang tanggal di bagian atas.
+                </small>
+              </div>
+
+              {/* TABEL 6 KOLOM MENIRU SHEET EXCEL */}
+              <div style={{ overflowX: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
+                  <thead>
+                    <tr style={{ background: '#1e3a8a' }}>
+                      <th style={{ padding: '10px 12px', width: '52px', textAlign: 'center', color: '#ffffff', background: '#1e3a8a' }}>No</th>
+                      <th style={{ padding: '10px 12px', width: '140px', whiteSpace: 'nowrap', color: '#ffffff', background: '#1e3a8a' }}>Kode Referensi</th>
+                      <th style={{ padding: '10px 12px', color: '#ffffff', background: '#1e3a8a' }}>Judul Naskah</th>
+                      <th style={{ padding: '10px 12px', width: '145px', whiteSpace: 'nowrap', color: '#ffffff', background: '#1e3a8a' }}>Peran</th>
+                      <th style={{ padding: '10px 12px', color: '#ffffff', background: '#1e3a8a' }}>Nama Penulis</th>
+                      <th style={{ padding: '10px 12px', width: '140px', whiteSpace: 'nowrap', color: '#ffffff', background: '#1e3a8a' }}>Kategori Penulis</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rekapPenulisRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} style={{ padding: '22px', textAlign: 'center', color: '#64748b' }}>
+                          Tidak ada data penulis sesuai filter yang dipilih.
+                        </td>
+                      </tr>
+                    ) : (
+                      rekapPenulisRows.map((row, idx) => (
+                        <tr
+                          key={`${row.kode_referensi}-${row.peran}-${row.nama_penulis}-${idx}`}
+                          style={{
+                            borderBottom: '1px solid #e2e8f0',
+                            background: idx % 2 === 0 ? '#ffffff' : '#f8fafc'
+                          }}
+                        >
+                          <td style={{ padding: '10px 12px', textAlign: 'center', color: '#334155' }}>{idx + 1}</td>
+                          <td style={{ padding: '10px 12px', whiteSpace: 'nowrap', color: '#0f172a', fontWeight: '500' }}>{row.kode_referensi}</td>
+                          <td style={{ padding: '10px 12px', color: '#0f172a' }}>{row.judul}</td>
+                          <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
+                            <span style={{
+                              display: 'inline-block',
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              fontSize: '11.5px',
+                              fontWeight: '600',
+                              background: row.peran === 'Penulis Utama' ? '#dbeafe' : '#dcfce7',
+                              color: row.peran === 'Penulis Utama' ? '#1e40af' : '#166534'
+                            }}>
+                              {row.peran}
+                            </span>
+                          </td>
+                          <td style={{ padding: '10px 12px', color: '#0f172a' }}>{row.nama_penulis}</td>
+                          <td style={{ padding: '10px 12px', color: '#334155', textTransform: 'capitalize' }}>{row.kategori_penulis}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
