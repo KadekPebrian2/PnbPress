@@ -5,7 +5,7 @@ import { api } from '../../services/api';
 import '../../styles/author-landing.css';
 import PnbEmblem from '../PnbEmblem';
 import FloatingChatbot from '../FloatingChatbot';
-import { JURUSAN_LIST } from '../../data/masterData';
+import { JURUSAN_LIST, INITIAL_MANUSCRIPTS } from '../../data/masterData';
 
 const FAQ_ITEMS = [
   {
@@ -58,22 +58,32 @@ export default function AuthorLanding() {
   const [avatarError, setAvatarError] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [publicBooks, setPublicBooks] = useState([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogOffline, setCatalogOffline] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    api
+  const loadPublicCatalog = () => {
+    setCatalogLoading(true);
+    setCatalogOffline(false);
+    return api
       .listPublicKatalog()
       .then((res) => {
-        if (!active) return;
         const list = Array.isArray(res) ? res : res?.items || res?.data || [];
         setPublicBooks(list);
       })
       .catch(() => {
-        // Biarkan fallback dari manuscripts bila backend belum aktif
+        setCatalogOffline(true);
+        const fallback = (INITIAL_MANUSCRIPTS || []).filter(
+          (m) => m.is_published || m.status === 'Selesai / Siap Terbit'
+        );
+        setPublicBooks(fallback);
+      })
+      .finally(() => {
+        setCatalogLoading(false);
       });
-    return () => {
-      active = false;
-    };
+  };
+
+  useEffect(() => {
+    loadPublicCatalog();
   }, []);
 
   const categories = [
@@ -98,15 +108,16 @@ export default function AuthorLanding() {
   }, [publicBooks, manuscripts]);
 
   const filteredBooks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return catalogBooks.filter((b) => {
       const matchCat = !activeCategory || activeCategory === 'Semua Kategori' || b.kategori_buku === activeCategory;
       const matchJur = activeJurusan === 'Semua' || String(b.id_jurusan) === String(activeJurusan);
       const matchQ =
-        !searchQuery ||
-        b.judul.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        b.nama_penulis_utama.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (b.isbn && b.isbn.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        b.kode_referensi.toLowerCase().includes(searchQuery.toLowerCase());
+        !q ||
+        (b.judul || '').toLowerCase().includes(q) ||
+        (b.nama_penulis_utama || '').toLowerCase().includes(q) ||
+        (b.isbn && b.isbn.toLowerCase().includes(q)) ||
+        (b.kode_referensi || '').toLowerCase().includes(q);
       return matchCat && matchJur && matchQ;
     });
   }, [catalogBooks, activeCategory, activeJurusan, searchQuery]);
@@ -408,50 +419,62 @@ export default function AuthorLanding() {
         <div className="wrap">
           <div className="head rv">
             <div>
-              <div className="eyebrow">Visi &amp; Misi Institusi</div>
+              <div className="eyebrow">Profil, Visi &amp; Misi Institusi</div>
               <h2>Komitmen Mutu Penerbitan PNB Press</h2>
             </div>
             <p>
-              Mewujudkan hilirisasi kepakaran civitas akademika dan penulis publik melalui karya buku bermutu tinggi ber-ISBN resmi.
+              Menerbitkan karya vokasi yang bermutu, ber-ISBN, dan berdaya saing untuk sivitas akademika Politeknik Negeri Bali maupun mitra eksternal.
             </p>
           </div>
 
           <div className="grid2">
-            <div className="card rv" style={{ textAlign: 'left', padding: '30px' }}>
+            <div className="card rv" style={{ textAlign: 'left', padding: '30px', display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', alignItems: 'center', marginBottom: '16px' }}>
                 <span className="pill">Visi Utama</span>
               </div>
               <h3 style={{ fontSize: '19px', fontWeight: '800', color: '#0f172a', margin: '0 0 14px 0', textAlign: 'left' }}>
                 Visi PNB Press
               </h3>
-              <blockquote style={{ textAlign: 'left', margin: '0 0 24px 0', borderLeft: '3.5px solid #1e3a8a', padding: '18px 22px', background: '#f8fafc', borderRadius: '8px', borderTop: 'none', borderRight: 'none', borderBottom: 'none', lineHeight: '1.7', fontSize: '14.5px', color: '#1e293b', fontStyle: 'normal', fontWeight: '500' }}>
-                "Menjadi unit penerbitan perguruan tinggi vokasi unggulan yang terdepan dalam menyebarluaskan ilmu pengetahuan terapan, teknologi teruji, dan seni budaya nusantara berdaya saing global."
+              <blockquote style={{ textAlign: 'left', margin: '0 0 18px 0', borderLeft: '3.5px solid #1e3a8a', padding: '18px 22px', background: '#f8fafc', borderRadius: '8px', borderTop: 'none', borderRight: 'none', borderBottom: 'none', lineHeight: '1.7', fontSize: '14.5px', color: '#1e293b', fontStyle: 'normal', fontWeight: '600' }}>
+                &ldquo;Menjadi penerbit terdepan yang menghasilkan karya tulis ilmu terapan bermutu, legal, dan berdaya saing internasional.&rdquo;
               </blockquote>
-              <div className="foot" style={{ textAlign: 'left', marginTop: 'auto' }}>Arah Kebijakan Strategis Tri Dharma Vokasi</div>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px 18px', marginBottom: '20px', fontSize: '13.5px', lineHeight: '1.65', color: '#334155' }}>
+                <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '6px' }}>Tentang PNB Press</div>
+                <p style={{ margin: '0 0 8px 0' }}>
+                  Unit penerbitan resmi di lingkungan Politeknik Negeri Bali berdasarkan <b>Keputusan Direktur PNB Nomor 25162/DST/PL8/TU.01.04/2026</b> yang pengelolaannya dilaksanakan oleh <b>Pusat Penelitian dan Pengabdian kepada Masyarakat (P3M)</b>.
+                </p>
+                <p style={{ margin: 0 }}>
+                  Mendukung pelaksanaan Tri Dharma Perguruan Tinggi melalui penerbitan buku ajar, referensi, hasil penelitian terapan, dan pengabdian kepada masyarakat secara terpadu dan sesuai SOP bagi pemangku kepentingan internal maupun mitra eksternal.
+                </p>
+              </div>
+              <div className="foot" style={{ textAlign: 'left', marginTop: 'auto' }}>Menerbitkan karya vokasi yang bermutu, ber-ISBN, dan berdaya saing</div>
             </div>
 
-            <div className="card rv" style={{ transitionDelay: '.15s', textAlign: 'left', padding: '30px' }}>
+            <div className="card rv" style={{ transitionDelay: '.15s', textAlign: 'left', padding: '30px', display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', alignItems: 'center', marginBottom: '16px' }}>
                 <span className="pill y">Misi Penerbitan</span>
               </div>
               <h3 style={{ fontSize: '19px', fontWeight: '800', color: '#0f172a', margin: '0 0 14px 0', textAlign: 'left' }}>
                 Misi PNB Press
               </h3>
-              <ul className="misi" style={{ textAlign: 'left', padding: 0, margin: '0 0 24px 0', display: 'grid', gap: '14px' }}>
-                <li style={{ textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                  <span style={{ background: '#e0e7ff', color: '#1e3a8a', width: '22px', height: '22px', borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: '800', flexShrink: 0, marginTop: '2px' }}>✓</span>
-                  <span style={{ fontSize: '14px', lineHeight: '1.65', color: '#334155' }}><b>Skrining Awal Terpadu:</b> Pemeriksaan kelengkapan struktur dan validasi awal naskah secara otomatis.</span>
-                </li>
-                <li style={{ textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                  <span style={{ background: '#e0e7ff', color: '#1e3a8a', width: '22px', height: '22px', borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: '800', flexShrink: 0, marginTop: '2px' }}>✓</span>
-                  <span style={{ fontSize: '14px', lineHeight: '1.65', color: '#334155' }}><b>Kemitraan Produksi Profesional:</b> Bekerjasama dengan Mitra Percetakan (Deepublish) untuk desain sampul &amp; cetak prima.</span>
-                </li>
-                <li style={{ textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-                  <span style={{ background: '#e0e7ff', color: '#1e3a8a', width: '22px', height: '22px', borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: '800', flexShrink: 0, marginTop: '2px' }}>✓</span>
-                  <span style={{ fontSize: '14px', lineHeight: '1.65', color: '#334155' }}><b>Katalog Terpadu:</b> Menghubungkan pembaca langsung ke distributor resmi melalui integrasi pembelian via WhatsApp.</span>
-                </li>
+              <ul className="misi" style={{ textAlign: 'left', padding: 0, margin: '0 0 24px 0', display: 'grid', gap: '12px' }}>
+                {[
+                  'Menyelenggarakan layanan penerbitan buku ber-ISBN yang mudah diakses oleh dosen, tenaga kependidikan, mahasiswa, serta mitra dan masyarakat umum di luar PNB.',
+                  'Menerbitkan buku ajar, modul, buku referensi, monograf, dan bunga rampai terapan yang bermutu dengan standar nasional dan regional Asia-Pasifik, melalui proses penyuntingan dan telaah sejawat (peer review) yang berkarakter bangsa.',
+                  'Mendiseminasikan hasil penelitian terapan dan pengabdian kepada masyarakat berbasis ilmu pengetahuan dan teknologi dalam bentuk buku yang dapat dimanfaatkan dunia pendidikan, industri, dan masyarakat.',
+                  'Memperluas jaringan kerja sama penerbitan, distribusi, dan pemasaran dengan mitra di dalam negeri dan kawasan ASPAC, termasuk penerbitan karya berbahasa asing dan berbahasa Inggris.',
+                  'Menerapkan tata kelola penerbitan yang inovatif, transparan, dan akuntabel berdasarkan SOP, kepatuhan hak cipta dan etika publikasi, serta dukungan sistem digital (online submission, buku elektronik, dan pelacakan proses naskah).',
+                  'Mengangkat potensi lokal, khususnya pariwisata, budaya, dan kearifan Bali, ke dalam karya tulis yang memperkuat keunggulan institusi berorientasi pariwisata.',
+                ].map((misiText, idx) => (
+                  <li key={idx} style={{ textAlign: 'left', display: 'flex', alignItems: 'flex-start', gap: '11px' }}>
+                    <span style={{ background: '#e0e7ff', color: '#1e3a8a', width: '22px', height: '22px', borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: '800', flexShrink: 0, marginTop: '2px' }}>
+                      {idx + 1}
+                    </span>
+                    <span style={{ fontSize: '13.5px', lineHeight: '1.6', color: '#334155' }}>{misiText}</span>
+                  </li>
+                ))}
               </ul>
-              <div className="foot y" style={{ textAlign: 'left', marginTop: 'auto' }}>Pilar Publikasi Politeknik Negeri Bali</div>
+              <div className="foot y" style={{ textAlign: 'left', marginTop: 'auto' }}>Pilar Publikasi Politeknik Negeri Bali (P3M)</div>
             </div>
           </div>
         </div>
@@ -506,10 +529,14 @@ export default function AuthorLanding() {
 
           {/* BOOKS GRID */}
           <div className="books" id="books" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '22px' }}>
-            {filteredBooks.length > 0 ? (
+            {catalogLoading ? (
+              <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '36px 20px', color: '#64748b', fontSize: '14px' }}>
+                Memuat katalog buku PNB Press...
+              </div>
+            ) : filteredBooks.length > 0 ? (
               filteredBooks.map((b) => (
                 <article
-                  className="book-card-item rv"
+                  className="book-card-item"
                   key={b.id}
                   onClick={() => setSelectedBook(b)}
                   role="button"
@@ -688,8 +715,19 @@ export default function AuthorLanding() {
                 </article>
               ))
             ) : (
-              <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '48px', color: '#6b7280' }}>
-                Tidak ada buku yang cocok dengan kategori atau pencarian Anda.
+              <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '42px 20px', color: '#475569', background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: '12px' }}>
+                <p style={{ margin: '0 0 12px', fontSize: '14px' }}>
+                  {catalogOffline
+                    ? 'Server backend belum terhubung. Menampilkan data katalog cadangan jika tersedia.'
+                    : 'Tidak ada buku yang cocok dengan kategori/pencarian Anda, atau belum ada buku yang ditayangkan.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={loadPublicCatalog}
+                  style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Muat Ulang Katalog
+                </button>
               </div>
             )}
           </div>
