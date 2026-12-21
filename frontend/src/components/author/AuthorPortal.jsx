@@ -835,7 +835,7 @@ export default function AuthorPortal() {
                       {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && (
                         <div className="action-row">
                           <button
-                            className="btn-action-suc"
+                            className={m.file_bukti_bayar ? 'btn-action-suc' : 'btn-action-suc btn-belum-bayar'}
                             onClick={() => {
                               setActiveDetailNaskah(m);
                               setSelectedPaymentFile(null);
