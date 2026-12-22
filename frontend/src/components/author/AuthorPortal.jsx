@@ -88,6 +88,8 @@ export default function AuthorPortal() {
   const [catatanRevisiText, setCatatanRevisiText] = useState('');
   const [mouUploadModalOpen, setMouUploadModalOpen] = useState(false);
   const [selectedMouFile, setSelectedMouFile] = useState(null);
+  const [selectedMouPaymentFile, setSelectedMouPaymentFile] = useState(null);
+  const [senderBankNote, setSenderBankNote] = useState('');
   const [mouFilter, setMouFilter] = useState('all');
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [selectedPaymentFile, setSelectedPaymentFile] = useState(null);
@@ -303,19 +305,30 @@ export default function AuthorPortal() {
     }
   };
 
-  // Handler Unggah MoU Bertanda Tangan
+  // Handler Unggah MoU Bertanda Tangan (+ Bukti Transfer Opsional)
   const handleConfirmUploadMou = async (e) => {
     e.preventDefault();
     if (!activeDetailNaskah || !validateUploadFile(selectedMouFile, ['.pdf'], 10, 'MoU Bertanda Tangan')) {
       return;
     }
+    if (
+      selectedMouPaymentFile &&
+      !validateUploadFile(selectedMouPaymentFile, ['.pdf', '.jpg', '.jpeg', '.png'], 10, 'Bukti Transfer')
+    ) {
+      return;
+    }
     setActionLoading(true);
     try {
       await uploadSignedMou(activeDetailNaskah.id, selectedMouFile);
+      if (selectedMouPaymentFile) {
+        await uploadPaymentReceipt(activeDetailNaskah.id, selectedMouPaymentFile);
+      }
       setMouUploadModalOpen(false);
       setSelectedMouFile(null);
+      setSelectedMouPaymentFile(null);
+      setSenderBankNote('');
     } catch (err) {
-      showToast(err.message || 'Gagal mengunggah dokumen MoU.');
+      showToast(err.message || 'Gagal mengunggah dokumen MoU / bukti bayar.');
     } finally {
       setActionLoading(false);
     }
@@ -1267,7 +1280,8 @@ export default function AuthorPortal() {
                       <h3 className="mc-title">{m.judul}</h3>
                       <p className="mc-desc">
                         Template Admin: <b>{m.file_mou_admin || 'Menunggu unggahan Admin'}</b> ·
-                        MoU Penulis: <b>{m.file_mou_ttd || 'Belum diunggah'}</b>
+                        MoU Penulis: <b>{m.file_mou_ttd || 'Belum diunggah'}</b> ·
+                        Bukti Transfer: <b>{m.file_bukti_bayar || 'Belum diunggah'}</b>
                       </p>
                       <div className="mc-footer">
                         <div className="action-row">
@@ -1285,10 +1299,12 @@ export default function AuthorPortal() {
                               onClick={() => {
                                 setActiveDetailNaskah(m);
                                 setSelectedMouFile(null);
+                                setSelectedMouPaymentFile(null);
+                                setSenderBankNote('');
                                 setMouUploadModalOpen(true);
                               }}
                             >
-                              ⬆ Unggah MoU Bertanda Tangan
+                              ⬆ Unggah MoU &amp; Bukti Bayar
                             </button>
                           )}
                         </div>
@@ -1545,7 +1561,7 @@ export default function AuthorPortal() {
         </div>
       )}
 
-      {/* MODAL 3: UNGGAH MOU BERTANDA TANGAN */}
+      {/* MODAL 3: UNGGAH MOU BERTANDA TANGAN & BUKTI PEMBAYARAN (POIN 2) */}
       {mouUploadModalOpen && activeDetailNaskah && (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
@@ -1553,29 +1569,89 @@ export default function AuthorPortal() {
         >
           <form
             onSubmit={handleConfirmUploadMou}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '14px', maxWidth: '520px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '24px' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-              <h3 style={{ margin: 0 }}>Unggah MoU Bertanda Tangan</h3>
+              <h3 style={{ margin: 0 }}>Unggah MoU &amp; Bukti Pembayaran</h3>
               <button type="button" style={modalCloseBtnStyle} aria-label="Tutup" onClick={() => setMouUploadModalOpen(false)}>✕</button>
             </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
-              Naskah: <b>{activeDetailNaskah.judul}</b>
+              Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
             </p>
-            <input
-              type="file"
-              accept=".pdf"
-              required
-              onChange={(e) => setSelectedMouFile(e.target.files?.[0] || null)}
-            />
-            <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '6px' }}>
-              Format wajib: <b>.pdf</b> · Maksimal <b>10 MB</b>
-            </small>
+
+            {/* INFO REKENING TUJUAN BLU PNB PRESS */}
+            <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '12px 14px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1e3a8a', textTransform: 'uppercase' }}>
+                  Rekening Tujuan BLU Politeknik Negeri Bali
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText('0120204123456');
+                    showToast('Nomor rekening BLU PNB Press disalin.');
+                  }}
+                  style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', fontSize: '11px', fontWeight: 700, padding: '3px 9px', borderRadius: '6px', cursor: 'pointer' }}
+                >
+                  Salin No. Rek
+                </button>
+              </div>
+              <div style={{ fontSize: '12.5px', color: '#334155', lineHeight: 1.55 }}>
+                <div>Bank: <b>Bank BNI / Virtual Account PNBP PNB</b></div>
+                <div>No. Rekening: <b style={{ fontFamily: 'monospace', fontSize: '13px', color: '#0f172a' }}>012-02-04-12345-6</b></div>
+                <div>Atas Nama: <b>BLU Politeknik Negeri Bali</b> · Biaya Standar: <b>Rp 1.500.000</b></div>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gap: '14px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#0f172a', marginBottom: '5px' }}>
+                  1. Berkas MoU Bertanda Tangan *
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  required
+                  onChange={(e) => setSelectedMouFile(e.target.files?.[0] || null)}
+                />
+                <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '5px' }}>
+                  Format wajib: <b>.pdf</b> · Maksimal <b>10 MB</b>
+                </small>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#0f172a', marginBottom: '5px' }}>
+                  2. Bukti Transfer Pembayaran (Opsional saat ini)
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={(e) => setSelectedMouPaymentFile(e.target.files?.[0] || null)}
+                />
+                <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '5px' }}>
+                  Format: <b>.pdf, .jpg, .jpeg, .png</b> · Maksimal <b>10 MB</b> (cantumkan kode <b>{activeDetailNaskah.kode_referensi}</b> pada berita transfer)
+                </small>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: '#334155', marginBottom: '5px' }}>
+                  3. Bank / Nama Pemilik Rekening Pengirim (Opsional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: BNI a.n. I Made Kertayasa"
+                  value={senderBankNote}
+                  onChange={(e) => setSenderBankNote(e.target.value)}
+                  style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+                />
+              </div>
+            </div>
+
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button type="button" className="btn-sec" onClick={() => setMouUploadModalOpen(false)}>Batal</button>
               <button type="submit" className="btn-pri" disabled={actionLoading}>
-                {actionLoading ? 'Mengunggah...' : 'Kirim MoU'}
+                {actionLoading ? 'Mengunggah...' : 'Kirim MoU & Bukti Bayar'}
               </button>
             </div>
           </form>
