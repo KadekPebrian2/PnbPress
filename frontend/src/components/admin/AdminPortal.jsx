@@ -106,6 +106,57 @@ export default function AdminPortal() {
     }
   };
 
+  const renderAdminIndicators = (m) => {
+    const isBelumTinjau =
+      m.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL ||
+      m.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN;
+    const isRevisiAwal =
+      m.status === STATUS_NASKAH.MENUNGGU_PENGECEKAN_AWAL && Boolean(m.catatan_penolakan);
+
+    const tinjauPill = isRevisiAwal
+      ? { label: 'Revisi Awal Terkirim', bg: '#fef3c7', color: '#b45309', border: '#fde68a' }
+      : isBelumTinjau
+        ? {
+            label: m.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN ? 'MoU Belum Ditinjau' : 'Belum Ditinjau',
+            bg: '#fee2e2',
+            color: '#b91c1c',
+            border: '#fecaca',
+          }
+        : { label: 'Sudah Ditinjau', bg: '#dcfce7', color: '#166534', border: '#bbf7d0' };
+
+    const isSudahBayar =
+      m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN ||
+      m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT;
+    const isMenungguValidasi = !isSudahBayar && Boolean(m.file_bukti_bayar);
+
+    const bayarPill = isSudahBayar
+      ? { label: 'Sudah Bayar', bg: '#dcfce7', color: '#166534', border: '#bbf7d0' }
+      : isMenungguValidasi
+        ? { label: 'Menunggu Validasi Bayar', bg: '#fef3c7', color: '#b45309', border: '#fde68a' }
+        : { label: 'Belum Bayar', bg: '#fee2e2', color: '#b91c1c', border: '#fecaca' };
+
+    const pillStyle = (p) => ({
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '4px',
+      fontSize: '10.5px',
+      fontWeight: 700,
+      padding: '2px 8px',
+      borderRadius: '999px',
+      background: p.bg,
+      color: p.color,
+      border: `1px solid ${p.border}`,
+      whiteSpace: 'nowrap',
+    });
+
+    return (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '5px' }}>
+        <span style={pillStyle(tinjauPill)}>{tinjauPill.label}</span>
+        <span style={pillStyle(bayarPill)}>{bayarPill.label}</span>
+      </div>
+    );
+  };
+
   const handleOpenPrivateDoc = async (folder, filename, naskahId, fallbackLabel) => {
     if (!filename) {
       showToast(`Berkas ${fallbackLabel} belum tersedia.`);
@@ -453,11 +504,7 @@ export default function AdminPortal() {
                           <span className={`status-pill ${getStatusBadge(m.status)}`}>
                             {m.status}
                           </span>
-                          {m.catatan_penolakan && (
-                            <div style={{ marginTop: '4px', fontSize: '11px', color: '#b45309', fontWeight: 600 }}>
-                              ⚠ Revisi Awal Terkirim
-                            </div>
-                          )}
+                          {renderAdminIndicators(m)}
                         </td>
                         <td style={{ padding: '10px 12px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                           <button
@@ -560,25 +607,7 @@ export default function AdminPortal() {
                             <span className={`status-pill ${getStatusBadge(m.status)}`}>
                               {m.status}
                             </span>
-                            {m.catatan_penolakan && (
-                              <div
-                                style={{
-                                  marginTop: '5px',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  fontSize: '10.5px',
-                                  fontWeight: 700,
-                                  color: '#b45309',
-                                  background: '#fef3c7',
-                                  border: '1px solid #fde68a',
-                                  padding: '2px 8px',
-                                  borderRadius: '999px'
-                                }}
-                              >
-                                <span>⚠ Revisi Awal Terkirim</span>
-                              </div>
-                            )}
+                            {renderAdminIndicators(m)}
                           </td>
                           <td style={{ padding: '10px' }}>
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -648,7 +677,8 @@ export default function AdminPortal() {
                         <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', padding: '3px 8px', borderRadius: '5px', fontWeight: '700' }}>
                           {selectedManuscript.kode_referensi}
                         </span>
-                        <h3 style={{ fontSize: '16.5px', color: '#0f172a', margin: '6px 0 0', lineHeight: 1.35 }}>{selectedManuscript.judul}</h3>
+                        <h3 style={{ fontSize: '16.5px', color: '#0f172a', margin: '6px 0 4px', lineHeight: 1.35 }}>{selectedManuscript.judul}</h3>
+                        {renderAdminIndicators(selectedManuscript)}
                       </div>
                       <button
                         type="button"
@@ -1101,6 +1131,7 @@ export default function AdminPortal() {
                         <td style={{ padding: '10px 12px' }}>{getJurusanNama(m.id_jurusan)}</td>
                         <td style={{ padding: '10px 12px' }}>
                           <span className={`status-pill ${getStatusBadge(m.status)}`}>{m.status}</span>
+                          {renderAdminIndicators(m)}
                         </td>
                         <td style={{ padding: '10px 12px' }}>
                           <button

@@ -84,7 +84,7 @@ export default function AuthorLanding() {
 
   useEffect(() => {
     loadPublicCatalog();
-  }, []);
+  }, [currentUser?.id, manuscripts.length]);
 
   const categories = [
     "Semua Kategori",
@@ -94,18 +94,18 @@ export default function AuthorLanding() {
     "Buku Umum"
   ];
 
-  // Books for public catalog (FR-11: published books or pra-ISBN published, tampil juga untuk Guest tanpa login)
+  // Books for public catalog (FR-11: sumber tunggal dari /api/v1/katalog agar identik saat login maupun tanpa login)
   const catalogBooks = useMemo(() => {
-    const fromAuth = manuscripts.filter((m) => m.is_published || m.status === 'Selesai / Siap Terbit');
-    if (publicBooks.length > 0) {
-      const merged = [...publicBooks];
-      fromAuth.forEach((m) => {
-        if (!merged.some((p) => p.id === m.id)) merged.push(m);
-      });
-      return merged;
+    if (!catalogOffline) {
+      return publicBooks;
     }
-    return fromAuth;
-  }, [publicBooks, manuscripts]);
+    const fromAuth = manuscripts.filter((m) => m.is_published || m.status === 'Selesai / Siap Terbit');
+    const merged = [...publicBooks];
+    fromAuth.forEach((m) => {
+      if (!merged.some((p) => p.id === m.id)) merged.push(m);
+    });
+    return merged;
+  }, [publicBooks, manuscripts, catalogOffline]);
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

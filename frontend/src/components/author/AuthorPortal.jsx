@@ -111,7 +111,6 @@ export default function AuthorPortal() {
     ['pengajuan', 'Pengajuan Baru'],
     ['mou', 'Dokumen MoU'],
     ['draft', 'Tinjauan Draft'],
-    ['pembayaran', 'Administrasi & Bayar'],
     ['katalog', 'Buku Terbit'],
     ['bantuan', 'Panduan & FAQ']
   ];
@@ -199,15 +198,46 @@ export default function AuthorPortal() {
     showToast(`Membuka berkas: ${filename}`);
   };
 
-  // Submit Handler terhubung langsung ke Backend FastAPI & Supabase
+  const validateUploadFile = (file, allowedExts, maxMb, label) => {
+    if (!file) {
+      showToast(`Pilih berkas ${label} terlebih dahulu.`);
+      return false;
+    }
+    const ext = `.${(file.name.split('.').pop() || '').toLowerCase()}`;
+    if (!allowedExts.includes(ext)) {
+      showToast(`Format berkas ${label} tidak valid. Gunakan: ${allowedExts.join(', ')}`);
+      return false;
+    }
+    if (file.size > maxMb * 1024 * 1024) {
+      showToast(`Ukuran berkas ${label} melebihi batas maksimal ${maxMb} MB.`);
+      return false;
+    }
+    return true;
+  };
+
+  const modalCloseBtnStyle = {
+    display: 'inline-grid',
+    placeItems: 'center',
+    width: '32px',
+    height: '32px',
+    borderRadius: '8px',
+    background: '#f1f5f9',
+    border: '1px solid #e2e8f0',
+    color: '#334155',
+    fontSize: '15px',
+    fontWeight: 700,
+    cursor: 'pointer',
+    flexShrink: 0,
+  };
+
+  // 1. Handler Submit Naskah Baru (FR-03)
   const handleSubmitNaskah = async (e) => {
     e.preventDefault();
     if (!judul.trim() || !deskripsi.trim()) {
       showToast('Mohon lengkapi judul dan deskripsi naskah.');
       return;
     }
-    if (!naskahFile) {
-      showToast('Mohon unggah file naskah (.docx atau .pdf) terlebih dahulu.');
+    if (!validateUploadFile(naskahFile, ['.pdf', '.docx'], 50, 'Naskah')) {
       return;
     }
     if (tipePenulis === 'tim') {
@@ -276,8 +306,7 @@ export default function AuthorPortal() {
   // Handler Unggah MoU Bertanda Tangan
   const handleConfirmUploadMou = async (e) => {
     e.preventDefault();
-    if (!activeDetailNaskah || !selectedMouFile) {
-      showToast('Pilih berkas PDF MoU yang sudah ditandatangani.');
+    if (!activeDetailNaskah || !validateUploadFile(selectedMouFile, ['.pdf'], 10, 'MoU Bertanda Tangan')) {
       return;
     }
     setActionLoading(true);
@@ -295,8 +324,7 @@ export default function AuthorPortal() {
   // Handler Unggah Ulang Naskah Perbaikan Awal (setelah catatan Admin)
   const handleConfirmReuploadInitial = async (e) => {
     e.preventDefault();
-    if (!activeDetailNaskah || !selectedReuploadFile) {
-      showToast('Pilih berkas naskah perbaikan (.docx atau .pdf) terlebih dahulu.');
+    if (!activeDetailNaskah || !validateUploadFile(selectedReuploadFile, ['.pdf', '.docx'], 50, 'Naskah Perbaikan')) {
       return;
     }
     setActionLoading(true);
@@ -333,8 +361,7 @@ export default function AuthorPortal() {
   // Handler Unggah Bukti Pembayaran
   const handleConfirmUploadPayment = async (e) => {
     e.preventDefault();
-    if (!activeDetailNaskah || !selectedPaymentFile) {
-      showToast('Pilih file bukti transfer terlebih dahulu.');
+    if (!activeDetailNaskah || !validateUploadFile(selectedPaymentFile, ['.pdf', '.jpg', '.jpeg', '.png'], 10, 'Bukti Transfer')) {
       return;
     }
     setActionLoading(true);
@@ -1459,10 +1486,9 @@ export default function AuthorPortal() {
           >
             <button
               type="button"
-              className="c-btn"
               aria-label="Tutup"
               onClick={() => setAiProcessingModal(null)}
-              style={{ position: 'absolute', top: '12px', right: '12px' }}
+              style={{ ...modalCloseBtnStyle, position: 'absolute', top: '12px', right: '12px' }}
             >
               ✕
             </button>
@@ -1487,7 +1513,7 @@ export default function AuthorPortal() {
                 <span className="ref-tag">{activeDetailNaskah.kode_referensi}</span>
                 <h3 style={{ marginTop: '8px' }}>{activeDetailNaskah.judul}</h3>
               </div>
-              <button className="c-btn" onClick={() => setActiveDetailNaskah(null)}>✕</button>
+              <button type="button" aria-label="Tutup" style={modalCloseBtnStyle} onClick={() => setActiveDetailNaskah(null)}>✕</button>
             </div>
 
             <p style={{ marginTop: '10px', color: '#475569', fontSize: '14px' }}>{activeDetailNaskah.deskripsi}</p>
@@ -1532,7 +1558,7 @@ export default function AuthorPortal() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <h3 style={{ margin: 0 }}>Unggah MoU Bertanda Tangan</h3>
-              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setMouUploadModalOpen(false)}>✕</button>
+              <button type="button" style={modalCloseBtnStyle} aria-label="Tutup" onClick={() => setMouUploadModalOpen(false)}>✕</button>
             </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
               Naskah: <b>{activeDetailNaskah.judul}</b>
@@ -1543,6 +1569,9 @@ export default function AuthorPortal() {
               required
               onChange={(e) => setSelectedMouFile(e.target.files?.[0] || null)}
             />
+            <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '6px' }}>
+              Format wajib: <b>.pdf</b> · Maksimal <b>10 MB</b>
+            </small>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button type="button" className="btn-sec" onClick={() => setMouUploadModalOpen(false)}>Batal</button>
               <button type="submit" className="btn-pri" disabled={actionLoading}>
@@ -1565,7 +1594,7 @@ export default function AuthorPortal() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3>Pratinjau Draft Produksi</h3>
-              <button className="c-btn" onClick={() => setPreviewDraftModal(null)}>✕</button>
+              <button type="button" aria-label="Tutup" style={modalCloseBtnStyle} onClick={() => setPreviewDraftModal(null)}>✕</button>
             </div>
             <p style={{ fontSize: '14px', margin: '10px 0' }}><b>{previewDraftModal.judul}</b></p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', margin: '14px 0' }}>
@@ -1629,7 +1658,7 @@ export default function AuthorPortal() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <h3 style={{ margin: 0 }}>Ajukan Catatan Revisi Draft</h3>
-              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setRevisiModalOpen(false)}>✕</button>
+              <button type="button" style={modalCloseBtnStyle} aria-label="Tutup" onClick={() => setRevisiModalOpen(false)}>✕</button>
             </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 12px' }}>
               Tuliskan detail bagian layout atau cover yang perlu diperbaiki pada naskah <b>{activeDetailNaskah.judul}</b>:
@@ -1665,7 +1694,7 @@ export default function AuthorPortal() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <h3 style={{ margin: 0 }}>Unggah Bukti Pembayaran Administrasi</h3>
-              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setPaymentModalOpen(false)}>✕</button>
+              <button type="button" style={modalCloseBtnStyle} aria-label="Tutup" onClick={() => setPaymentModalOpen(false)}>✕</button>
             </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
               Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
@@ -1676,6 +1705,9 @@ export default function AuthorPortal() {
               required
               onChange={(e) => setSelectedPaymentFile(e.target.files?.[0] || null)}
             />
+            <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '6px' }}>
+              Format yang didukung: <b>.pdf, .jpg, .jpeg, .png</b> · Maksimal <b>10 MB</b>
+            </small>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button type="button" className="btn-sec" onClick={() => setPaymentModalOpen(false)}>Batal</button>
               <button type="submit" className="btn-action-suc" disabled={actionLoading}>
@@ -1699,7 +1731,7 @@ export default function AuthorPortal() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <h3 style={{ margin: 0 }}>Unggah Ulang Naskah Perbaikan</h3>
-              <button type="button" className="c-btn" aria-label="Tutup" onClick={() => setReuploadModalOpen(false)}>✕</button>
+              <button type="button" style={modalCloseBtnStyle} aria-label="Tutup" onClick={() => setReuploadModalOpen(false)}>✕</button>
             </div>
             <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 10px' }}>
               Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
@@ -1711,10 +1743,13 @@ export default function AuthorPortal() {
             )}
             <input
               type="file"
-              accept=".doc,.docx,.pdf"
+              accept=".docx,.pdf"
               required
               onChange={(e) => setSelectedReuploadFile(e.target.files?.[0] || null)}
             />
+            <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '6px' }}>
+              Format yang didukung: <b>.pdf, .docx</b> · Maksimal <b>50 MB</b>
+            </small>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button type="button" className="btn-sec" onClick={() => setReuploadModalOpen(false)}>Batal</button>
               <button type="submit" className="btn-pri" disabled={actionLoading}>
