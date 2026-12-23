@@ -305,24 +305,27 @@ export default function AuthorPortal() {
     }
   };
 
-  // Handler Unggah MoU Bertanda Tangan (+ Bukti Transfer Opsional)
+  // Handler Unggah MoU Bertanda Tangan + Bukti Transfer (+ Catatan Rekening Opsional)
   const handleConfirmUploadMou = async (e) => {
     e.preventDefault();
     if (!activeDetailNaskah || !validateUploadFile(selectedMouFile, ['.pdf'], 10, 'MoU Bertanda Tangan')) {
       return;
     }
+    const mustIncludePayment = !activeDetailNaskah.file_bukti_bayar || Boolean(selectedMouPaymentFile);
     if (
-      selectedMouPaymentFile &&
+      mustIncludePayment &&
       !validateUploadFile(selectedMouPaymentFile, ['.pdf', '.jpg', '.jpeg', '.png'], 10, 'Bukti Transfer')
     ) {
       return;
     }
     setActionLoading(true);
     try {
-      await uploadSignedMou(activeDetailNaskah.id, selectedMouFile);
-      if (selectedMouPaymentFile) {
-        await uploadPaymentReceipt(activeDetailNaskah.id, selectedMouPaymentFile);
-      }
+      await uploadSignedMou(
+        activeDetailNaskah.id,
+        selectedMouFile,
+        selectedMouPaymentFile,
+        senderBankNote.trim()
+      );
       setMouUploadModalOpen(false);
       setSelectedMouFile(null);
       setSelectedMouPaymentFile(null);

@@ -130,14 +130,18 @@ export function ManuscriptProvider({ children }) {
   };
 
   // 3. Penulis Mengunggah MoU Bertanda Tangan (FR-06 -> dikirim ke Admin PNB dulu)
-  const uploadSignedMou = async (id, fileOrName) => {
+  const uploadSignedMou = async (id, fileMouTtd, fileBuktiBayar = null, catatanRekening = '') => {
     const formData = new FormData();
-    if (fileOrName instanceof File) {
-      formData.append('file_mou_ttd', fileOrName);
+    formData.append('file_mou_ttd', fileMouTtd);
+    if (fileBuktiBayar) {
+      formData.append('file_bukti_bayar', fileBuktiBayar);
     }
-    await api.uploadSignedMou(id, formData);
-    await refreshManuscripts();
-    notify('MoU Terkirim ke Admin PNB', 'MoU bertanda tangan menunggu verifikasi Admin PNB sebelum diteruskan ke produksi.', 'success');
+    if (catatanRekening && catatanRekening.trim()) {
+      formData.append('catatan_rekening_pengirim', catatanRekening.trim());
+    }
+    const updated = await api.uploadSignedMou(id, formData);
+    // Pertahankan baris update state / refresh list & showToast yang sudah ada di file ini
+    return updated;
   };
 
   // 3b. Admin PNB Verifikasi MoU Bertanda Tangan & Teruskan ke Mitra Deepublish
