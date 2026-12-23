@@ -125,7 +125,15 @@ export const api = {
       body: formData,
     }),
 
-  // Signed URL Dokumen Privat (Sec 5.4)
+  // Upload Cover Final Publik & Signed URL Dokumen Privat (Sec 5.4)
+  uploadPublicCover: (file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request('/files/upload-public-cover', {
+      method: 'POST',
+      body: fd,
+    });
+  },
   getSignedUrl: (folder, filename, naskah_id) =>
     request(
       `/files/signed-url?folder=${encodeURIComponent(folder)}&filename=${encodeURIComponent(

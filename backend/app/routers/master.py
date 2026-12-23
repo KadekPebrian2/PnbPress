@@ -51,7 +51,15 @@ def list_public_katalog(
     results = []
     search_lower = q.strip().lower() if q else None
     for b in books:
-        penulis_nama = b.penulis_utama.nama if b.penulis_utama else "Penulis PNB"
+        primary_entry = next(
+            (a for a in (b.anggota_penulis or []) if getattr(a, "urutan_penulis", 2) == 1),
+            None,
+        )
+        penulis_nama = (
+            primary_entry.nama_anggota
+            if primary_entry and getattr(primary_entry, "nama_anggota", None)
+            else (b.penulis_utama.nama if b.penulis_utama else "Penulis PNB")
+        )
         jurusan_nama = b.jurusan.nama if b.jurusan else "Umum"
 
         if search_lower:

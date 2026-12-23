@@ -96,11 +96,23 @@ def _serialize_naskah(n: Naskah, viewer_role: str) -> dict:
             "waktu_perubahan": log.waktu_perubahan,
         })
 
+    primary_entry = next(
+        (a for a in (n.anggota_penulis or []) if getattr(a, "urutan_penulis", 2) == 1),
+        None,
+    )
+    co_authors = [
+        a for a in (n.anggota_penulis or []) if getattr(a, "urutan_penulis", 2) != 1
+    ]
+
     return {
         "id": n.id,
         "kode_referensi": n.kode_referensi,
         "id_penulis": n.id_penulis,
-        "nama_penulis_utama": n.penulis_utama.nama if n.penulis_utama else "Penulis PNB",
+        "nama_penulis_utama": (
+            primary_entry.nama_anggota
+            if primary_entry and getattr(primary_entry, "nama_anggota", None)
+            else (n.penulis_utama.nama if n.penulis_utama else "Penulis PNB")
+        ),
         "id_jurusan": n.id_jurusan,
         "nama_jurusan": n.jurusan.nama if n.jurusan else "Umum",
         "kategori_penulis": n.kategori_penulis,
@@ -136,7 +148,7 @@ def _serialize_naskah(n: Naskah, viewer_role: str) -> dict:
         "tanggal_terbit": n.tanggal_terbit,
         "created_at": n.created_at,
         "updated_at": n.updated_at,
-        "anggota_penulis": n.anggota_penulis,
+        "anggota_penulis": co_authors,
         "revisi_naskah": n.revisi_naskah,
         "riwayat_status_naskah": riwayat,
     }
@@ -348,6 +360,7 @@ async def submit_naskah(
     kategori_buku: str = Form(...),
     id_jurusan: int = Form(...),
     kategori_penulis: str = Form(...),
+    nama_penulis_utama: Optional[str] = Form(None),
     nomor_identitas_penulis: str = Form(...),
     no_wa_penulis: str = Form(...),
     tipe_penulis: str = Form("tunggal"),
@@ -393,6 +406,19 @@ async def submit_naskah(
     )
     db.add(naskah)
     db.flush()
+
+    clean_primary_name = (nama_penulis_utama or "").strip()
+    if clean_primary_name:
+        db.add(
+            AnggotaPenulis(
+                id_naskah=naskah.id,
+                nama_anggota=clean_primary_name,
+                id_jurusan=id_jurusan,
+                kategori_anggota=kategori_penulis,
+                nomor_identitas=nomor_identitas_penulis,
+                urutan_penulis=1,
+            )
+        )
 
     for idx, member in enumerate(parsed_members, start=2):
         db.add(

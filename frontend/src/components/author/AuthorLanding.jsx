@@ -40,10 +40,6 @@ const FAQ_ITEMS = [
 
 export default function AuthorLanding() {
   const { login, logout, setViewPublicLanding, openAuthPage, currentUser, showToast } = useAuth();
-
-  useEffect(() => {
-    setAvatarError(false);
-  }, [currentUser?.picture]);
   const { manuscripts } = useManuscripts();
 
   const [activeCategory, setActiveCategory] = useState(null);
@@ -60,6 +56,21 @@ export default function AuthorLanding() {
   const [publicBooks, setPublicBooks] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogOffline, setCatalogOffline] = useState(false);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [currentUser?.picture]);
+
+  useEffect(() => {
+    if (selectedBook) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [selectedBook]);
 
   const loadPublicCatalog = () => {
     setCatalogLoading(true);
@@ -387,8 +398,7 @@ export default function AuthorLanding() {
         <div className="wrap">
           <h1>Penerbitan Buku Vokasi &amp; Katalog Digital Politeknik Negeri Bali</h1>
           <p>
-            Platform resmi penerbitan buku ajar, monograf, dan referensi berstandar Perpusnas RI.
-            Terintegrasi dengan evaluasi otomatis berbasis AI, mitra percetakan Deepublish, dan kemudahan pembelian langsung via WhatsApp.
+            Unit penerbitan resmi Politeknik Negeri Bali di bawah pengelolaan P3M yang mendukung Tri Dharma Perguruan Tinggi melalui penerbitan buku ajar, referensi, hasil penelitian terapan, dan pengabdian kepada masyarakat secara terpadu bagi sivitas akademika dan mitra eksternal.
           </p>
           <div>
             <a
@@ -422,9 +432,6 @@ export default function AuthorLanding() {
               <div className="eyebrow">Profil, Visi &amp; Misi Institusi</div>
               <h2>Komitmen Mutu Penerbitan PNB Press</h2>
             </div>
-            <p>
-              Menerbitkan karya vokasi yang bermutu, ber-ISBN, dan berdaya saing untuk sivitas akademika Politeknik Negeri Bali maupun mitra eksternal.
-            </p>
           </div>
 
           <div className="grid2">
@@ -916,11 +923,12 @@ export default function AuthorLanding() {
         <div
           className="modal on"
           id="modal"
+          style={{ overflowY: 'auto', padding: '20px 16px' }}
           onClick={(e) => {
             if (e.target.id === 'modal') setSelectedBook(null);
           }}
         >
-          <div className="mb" style={{ maxWidth: '580px', width: '92%' }}>
+          <div className="mb" style={{ maxWidth: '580px', width: '92%', maxHeight: '88vh', overflowY: 'auto', overscrollBehavior: 'contain' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
               <div>
                 <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 8px', borderRadius: '4px' }}>
