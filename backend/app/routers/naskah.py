@@ -3,9 +3,7 @@ from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
-
 from sqlalchemy.orm import Session, joinedload, selectinload
-from ..services.storage_service import materialize_temp_file, save_upload_file
 
 from ..core.config import settings
 from ..core.database import get_db
@@ -15,7 +13,6 @@ from ..schemas.naskah import (
     AnggotaPenulisInput,
     CatalogUpdateRequest,
     IsbnInputRequest,
-    NaskahOut,
     RevisiNoteRequest,
     RiwayatListResponse,
     UpdateStatusNaskahRequest,
@@ -27,8 +24,14 @@ from ..services.email_service import (
     send_white_label_draft_notification,
     send_white_label_status_notification,
 )
+from ..services.mou_pdf_service import generate_mou_pdf_bytes
 from ..services.state_machine import StatusNaskah, log_initial_submission, transition_naskah_status
-from ..services.storage_service import save_upload_file
+from ..services.storage_service import (
+    delete_stored_file,
+    materialize_temp_file,
+    save_bytes_file,
+    save_upload_file,
+)
 
 router = APIRouter(prefix="/naskah", tags=["Alur 8 Status Penerbitan (FR-03 s/d FR-12)"])
 
@@ -119,6 +122,11 @@ def _serialize_naskah(n: Naskah, viewer_role: str) -> dict:
         "file_draft_layout": n.file_draft_layout,
         "file_draft_cover": n.file_draft_cover,
         "file_bukti_bayar": n.file_bukti_bayar,
+        "catatan_rekening_pengirim": n.catatan_rekening_pengirim,
+        "is_payment_verified": bool(n.is_payment_verified),
+        "sudah_bayar": bool(n.file_bukti_bayar),
+        "sudah_upload_mou_ttd": bool(n.file_mou_ttd),
+        "siap_ke_mitra": bool(n.file_mou_ttd and n.file_bukti_bayar),
         "catatan_penolakan": n.catatan_penolakan,
         "file_cover_final": n.file_cover_final,
         "sinopsis": n.sinopsis,
@@ -142,10 +150,10 @@ def get_daftar_8_status():
         "tahapan": [
             {"tahap": 1, "status": StatusNaskah.MENUNGGU_PENGECEKAN_AWAL},
             {"tahap": 2, "status": StatusNaskah.MENUNGGU_MOU_PENULIS},
-            {"tahap": 3, "status": StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW},
-            {"tahap": 4, "status": StatusNaskah.MENUNGGU_FEEDBACK_PENULIS},
-            {"tahap": 5, "status": StatusNaskah.REVISI_DRAFT},
-            {"tahap": 6, "status": StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI},
+            {"tahap": 3, "status": StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN},
+            {"tahap": 4, "status": StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW},
+            {"tahap": 5, "status": StatusNaskah.MENUNGGU_FEEDBACK_PENULIS},
+            {"tahap": 6, "status": StatusNaskah.REVISI_DRAFT},
             {"tahap": 7, "status": StatusNaskah.PROSES_PENGAJUAN_ISBN},
             {"tahap": 8, "status": StatusNaskah.SELESAI_SIAP_TERBIT},
         ],
@@ -317,6 +325,7 @@ def get_riwayat_status_naskah(
         "riwayat": riwayat_items,
     }
 
+
 def _run_ai_from_storage(naskah_id: str, filename: str) -> None:
     temp_path = materialize_temp_file("private", "naskah", filename)
     if not temp_path:
@@ -329,6 +338,8 @@ def _run_ai_from_storage(naskah_id: str, filename: str) -> None:
                 temp_path.unlink()
         except OSError:
             pass
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def submit_naskah(
     background_tasks: BackgroundTasks,
@@ -399,10 +410,7 @@ async def submit_naskah(
     db.commit()
     db.refresh(naskah)
 
-    # Jadwalkan Modul AI (NLP + Fuzzy Sugeno) secara asinkron (PRD Sec 5.4)
-    stored_path = str(settings.LOCAL_STORAGE_DIR / "private" / "naskah" / saved_filename)
     background_tasks.add_task(_run_ai_from_storage, naskah.id, saved_filename)
-
     return _serialize_naskah(naskah, current_user.role)
 
 
@@ -410,29 +418,73 @@ async def submit_naskah(
 async def approve_and_upload_mou(
     naskah_id: str,
     background_tasks: BackgroundTasks,
-    file_mou: UploadFile = File(...),
+    file_mou: Optional[UploadFile] = File(default=None),
     current_user: User = Depends(require_roles("admin_pnb")),
     db: Session = Depends(get_db),
 ):
-    """FR-05: Admin menyetujui kelayakan awal (setelah review hasil AI) & unggah MoU resmi."""
-    naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
+    """FR-05: Admin menyetujui kelayakan awal; unggah MoU manual atau auto-generate PDF otomatis."""
+    naskah = (
+        db.query(Naskah)
+        .options(
+            joinedload(Naskah.penulis_utama),
+            joinedload(Naskah.jurusan),
+            selectinload(Naskah.anggota_penulis),
+        )
+        .filter(Naskah.id == naskah_id)
+        .first()
+    )
     if not naskah:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
+    if naskah.status != StatusNaskah.MENUNGGU_PENGECEKAN_AWAL:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Persetujuan awal tidak diizinkan pada status '{naskah.status}'.",
+        )
 
-    saved_mou = await save_upload_file(file_mou, folder="mou", prefix=f"MOU_Admin_{naskah.kode_referensi}")
-    naskah.file_mou_admin = saved_mou
-    catatan_status = f"Admin PNB menyetujui skrining awal dan mengunggah template MoU ({saved_mou})."
+    old_mou = naskah.file_mou_admin
+    saved_mou = None
+    has_manual_mou = file_mou is not None and bool((file_mou.filename or "").strip())
 
-    transition_naskah_status(
-        db,
-        naskah,
-        StatusNaskah.MENUNGGU_MOU_PENULIS,
-        current_user.id,
-        catatan_status,
-        actor_role=current_user.role,
-    )
-    db.commit()
-    db.refresh(naskah)
+    try:
+        if has_manual_mou:
+            saved_mou = await save_upload_file(
+                file_mou,
+                folder="mou",
+                prefix=f"MOU_Admin_{naskah.kode_referensi}",
+            )
+            catatan_status = f"Admin PNB menyetujui skrining awal dan mengunggah template MoU ({saved_mou})."
+        else:
+            pdf_bytes = generate_mou_pdf_bytes(naskah)
+            saved_mou = save_bytes_file(
+                pdf_bytes,
+                ext=".pdf",
+                folder="mou",
+                prefix=f"MOU_Auto_{naskah.kode_referensi}",
+            )
+            catatan_status = (
+                f"Admin PNB menyetujui skrining awal dan menerbitkan template MoU otomatis ({saved_mou}). "
+                "Silakan unduh, tanda tangani, lalu unggah kembali bersama bukti pembayaran."
+            )
+
+        naskah.file_mou_admin = saved_mou
+        transition_naskah_status(
+            db,
+            naskah,
+            StatusNaskah.MENUNGGU_MOU_PENULIS,
+            current_user.id,
+            catatan_status,
+            actor_role=current_user.role,
+        )
+        db.commit()
+        db.refresh(naskah)
+    except Exception:
+        db.rollback()
+        if saved_mou:
+            delete_stored_file("private", "mou", saved_mou)
+        raise
+
+    if old_mou and old_mou != saved_mou:
+        delete_stored_file("private", "mou", old_mou)
 
     _notify_author_status_change(
         background_tasks=background_tasks,
@@ -443,6 +495,7 @@ async def approve_and_upload_mou(
     )
 
     return _serialize_naskah(naskah, current_user.role)
+
 
 @router.post("/{naskah_id}/request-initial-revision")
 def request_initial_revision(
@@ -508,66 +561,166 @@ async def reupload_initial_naskah(
     db.commit()
     db.refresh(naskah)
 
-    stored_path = str(settings.LOCAL_STORAGE_DIR / "private" / "naskah" / saved_filename)
     background_tasks.add_task(_run_ai_from_storage, naskah.id, saved_filename)
-
     return _serialize_naskah(naskah, current_user.role)
+
 
 @router.post("/{naskah_id}/upload-mou-signed")
 async def upload_signed_mou(
     naskah_id: str,
     file_mou_ttd: UploadFile = File(...),
+    file_bukti_bayar: Optional[UploadFile] = File(default=None),
+    catatan_rekening_pengirim: Optional[str] = Form(default=None),
     current_user: User = Depends(require_roles("penulis")),
     db: Session = Depends(get_db),
 ):
-    """FR-06: Penulis mengunggah MoU yang telah ditandatangani (basah/TTE)."""
+    """FR-06: Penulis mengunggah MoU bertanda tangan, bukti bayar, & catatan rekening pengirim."""
     naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
     if not naskah:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
     if naskah.id_penulis != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bukan pemilik naskah.")
 
-    saved_ttd = await save_upload_file(file_mou_ttd, folder="mou", prefix=f"MOU_Signed_{naskah.kode_referensi}")
-    naskah.file_mou_ttd = saved_ttd
-    transition_naskah_status(
-        db,
-        naskah,
+    if naskah.status not in (
+        StatusNaskah.MENUNGGU_MOU_PENULIS,
         StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN,
-        current_user.id,
-        f"Penulis mengunggah MoU bertanda tangan ({saved_ttd}). Menunggu verifikasi Admin PNB sebelum diteruskan ke tim produksi.",
-        actor_role=current_user.role,
-    )
-    db.commit()
-    db.refresh(naskah)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unggah MoU & bukti pembayaran tidak diizinkan pada status '{naskah.status}'.",
+        )
+
+    has_new_receipt = file_bukti_bayar is not None and bool((file_bukti_bayar.filename or "").strip())
+    if not has_new_receipt and not naskah.file_bukti_bayar:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Bukti pembayaran wajib diunggah bersamaan dengan dokumen MoU bertanda tangan.",
+        )
+
+    old_ttd = naskah.file_mou_ttd
+    old_receipt = naskah.file_bukti_bayar
+    saved_ttd = None
+    saved_receipt = None
+
+    try:
+        saved_ttd = await save_upload_file(
+            file_mou_ttd,
+            folder="mou",
+            prefix=f"MOU_Signed_{naskah.kode_referensi}",
+        )
+        naskah.file_mou_ttd = saved_ttd
+
+        if has_new_receipt:
+            saved_receipt = await save_upload_file(
+                file_bukti_bayar,
+                folder="bukti_bayar",
+                prefix=f"Bukti_{naskah.kode_referensi}",
+            )
+            naskah.file_bukti_bayar = saved_receipt
+
+        if catatan_rekening_pengirim is not None:
+            cleaned_note = catatan_rekening_pengirim.strip()
+            naskah.catatan_rekening_pengirim = cleaned_note or None
+
+        naskah.is_payment_verified = False
+
+        ket_rekening = (
+            f" Catatan rekening pengirim: {naskah.catatan_rekening_pengirim}."
+            if naskah.catatan_rekening_pengirim
+            else ""
+        )
+
+        if naskah.status == StatusNaskah.MENUNGGU_MOU_PENULIS:
+            transition_naskah_status(
+                db,
+                naskah,
+                StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN,
+                current_user.id,
+                (
+                    f"Penulis mengunggah MoU bertanda tangan ({saved_ttd}) dan bukti pembayaran "
+                    f"({naskah.file_bukti_bayar}).{ket_rekening} Menunggu verifikasi Admin PNB."
+                ),
+                actor_role=current_user.role,
+            )
+        else:
+            db.add(
+                RiwayatStatusNaskah(
+                    id_naskah=naskah.id,
+                    status_sebelumnya=naskah.status,
+                    status_baru=naskah.status,
+                    diubah_oleh=current_user.id,
+                    keterangan=(
+                        f"Penulis memperbarui MoU bertanda tangan ({saved_ttd}) dan bukti pembayaran "
+                        f"({naskah.file_bukti_bayar}).{ket_rekening}"
+                    ),
+                )
+            )
+
+        db.commit()
+        db.refresh(naskah)
+    except Exception:
+        db.rollback()
+        if saved_ttd:
+            delete_stored_file("private", "mou", saved_ttd)
+        if saved_receipt:
+            delete_stored_file("private", "bukti_bayar", saved_receipt)
+        raise
+
+    if old_ttd and old_ttd != saved_ttd:
+        delete_stored_file("private", "mou", old_ttd)
+    if old_receipt and saved_receipt and old_receipt != saved_receipt:
+        delete_stored_file("private", "bukti_bayar", old_receipt)
+
     return _serialize_naskah(naskah, current_user.role)
 
 
 @router.post("/{naskah_id}/forward-to-mitra")
 def forward_mou_to_mitra(
     naskah_id: str,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_roles("admin_pnb")),
     db: Session = Depends(get_db),
 ):
-    """Admin PNB memverifikasi MoU bertanda tangan dari Penulis lalu meneruskan naskah ke Mitra Deepublish."""
+    """Admin PNB memverifikasi MoU ttd & bukti bayar lalu meneruskan naskah ke Mitra."""
     naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
     if not naskah:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
+
+    kurang = []
     if not naskah.file_mou_ttd:
+        kurang.append("dokumen MoU bertanda tangan")
+    if not naskah.file_bukti_bayar:
+        kurang.append("bukti pembayaran")
+    if kurang:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Penulis belum mengunggah dokumen MoU bertanda tangan.",
+            detail=f"Naskah belum bisa diteruskan ke mitra. Belum diunggah: {' dan '.join(kurang)}.",
         )
 
+    naskah.is_payment_verified = True
+    catatan_status = (
+        "Admin PNB memverifikasi MoU bertanda tangan serta bukti pembayaran, "
+        "lalu meneruskan naskah ke antrean produksi."
+    )
     transition_naskah_status(
         db,
         naskah,
         StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW,
         current_user.id,
-        "Admin PNB memverifikasi MoU bertanda tangan dan meneruskan naskah ke antrean produksi.",
+        catatan_status,
         actor_role=current_user.role,
     )
     db.commit()
     db.refresh(naskah)
+
+    _notify_author_status_change(
+        background_tasks=background_tasks,
+        naskah=naskah,
+        actor_user=current_user,
+        status_baru=StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW,
+        catatan=catatan_status,
+    )
+
     return _serialize_naskah(naskah, current_user.role)
 
 
@@ -670,19 +823,32 @@ def acc_draft(
     current_user: User = Depends(require_roles("penulis")),
     db: Session = Depends(get_db),
 ):
-    """FR-09: Penulis menyetujui (ACC) draft -> status 'Menunggu Pembayaran Administrasi'."""
+    """FR-09: ACC Draft langsung ke Proses Pengajuan ISBN bila pembayaran sudah diverifikasi Admin."""
     naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
     if not naskah:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
     if naskah.id_penulis != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bukan pemilik naskah.")
 
+    if naskah.is_payment_verified:
+        target_status = StatusNaskah.PROSES_PENGAJUAN_ISBN
+        catatan = (
+            "Penulis menyetujui (ACC) finalisasi draft layout & cover. "
+            "Pembayaran telah diverifikasi di tahap MoU sehingga langsung masuk Proses Pengajuan ISBN."
+        )
+    else:
+        target_status = StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI
+        catatan = (
+            "Penulis menyetujui (ACC) finalisasi draft layout & cover. "
+            "Menunggu verifikasi pembayaran administrasi."
+        )
+
     transition_naskah_status(
         db,
         naskah,
-        StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI,
+        target_status,
         current_user.id,
-        "Penulis menyetujui (ACC) finalisasi draft layout & cover.",
+        catatan,
         actor_role=current_user.role,
     )
     db.commit()
@@ -694,18 +860,28 @@ def acc_draft(
 async def upload_payment_receipt(
     naskah_id: str,
     file_bukti_bayar: UploadFile = File(...),
+    catatan_rekening_pengirim: Optional[str] = Form(default=None),
     current_user: User = Depends(require_roles("penulis")),
     db: Session = Depends(get_db),
 ):
-    """FR-10: Penulis mengunggah bukti transfer pembayaran administrasi."""
+    """FR-10: Unggah/perbarui bukti transfer pembayaran administrasi secara terpisah."""
     naskah = db.query(Naskah).filter(Naskah.id == naskah_id).first()
     if not naskah:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
     if naskah.id_penulis != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bukan pemilik naskah.")
 
-    saved_receipt = await save_upload_file(file_bukti_bayar, folder="bukti_bayar", prefix=f"Bukti_{naskah.kode_referensi}")
+    saved_receipt = await save_upload_file(
+        file_bukti_bayar,
+        folder="bukti_bayar",
+        prefix=f"Bukti_{naskah.kode_referensi}",
+        overwrite_existing=naskah.file_bukti_bayar,
+    )
     naskah.file_bukti_bayar = saved_receipt
+    if catatan_rekening_pengirim is not None:
+        cleaned_note = catatan_rekening_pengirim.strip()
+        naskah.catatan_rekening_pengirim = cleaned_note or None
+    naskah.is_payment_verified = False
     db.commit()
     db.refresh(naskah)
     return _serialize_naskah(naskah, current_user.role)
@@ -724,6 +900,7 @@ def validate_payment_and_publish(
     if not naskah:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Naskah tidak ditemukan.")
 
+    naskah.is_payment_verified = True
     naskah.is_published = payload.is_published
     catatan_status = payload.catatan or (
         "Pembayaran administrasi valid. Buku ditayangkan ke Katalog Pra-ISBN."
@@ -832,7 +1009,7 @@ def delete_naskah(
     if getattr(naskah, "is_published", False):
         raise HTTPException(
             status_code=400,
-            detail="Naskah yang sudah terbit tidak dapat dihapus."
+            detail="Naskah yang sudah terbit tidak dapat dihapus.",
         )
 
     db.delete(naskah)
@@ -840,5 +1017,5 @@ def delete_naskah(
     return {
         "status": "success",
         "message": "Naskah berhasil dihapus.",
-        "deleted_id": naskah_id
+        "deleted_id": naskah_id,
     }

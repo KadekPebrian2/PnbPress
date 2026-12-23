@@ -23,6 +23,31 @@ async def lifespan(app: FastAPI):
                     conn.execute(text("ALTER TABLE users ADD COLUMN picture TEXT"))
     except Exception as exc:
         print(f"[WARN] Gagal migrasi kolom users.picture: {exc}")
+
+    try:
+        inspector = inspect(engine)
+        if "naskah" in inspector.get_table_names():
+            naskah_cols = {col["name"] for col in inspector.get_columns("naskah")}
+            missing_mou_pay = (
+                "catatan_rekening_pengirim" not in naskah_cols
+                or "is_payment_verified" not in naskah_cols
+            )
+            if missing_mou_pay:
+                with engine.begin() as conn:
+                    if "catatan_rekening_pengirim" not in naskah_cols:
+                        conn.execute(
+                            text("ALTER TABLE naskah ADD COLUMN catatan_rekening_pengirim TEXT")
+                        )
+                    if "is_payment_verified" not in naskah_cols:
+                        conn.execute(
+                            text(
+                                "ALTER TABLE naskah ADD COLUMN is_payment_verified "
+                                "BOOLEAN NOT NULL DEFAULT FALSE"
+                            )
+                        )
+    except Exception as exc:
+        print(f"[WARN] Gagal migrasi kolom pembayaran naskah: {exc}")
+
     ensure_storage_dirs()
     db = SessionLocal()
     try:
@@ -47,7 +72,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 

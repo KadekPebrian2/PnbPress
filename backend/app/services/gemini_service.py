@@ -10,41 +10,41 @@ Anda adalah Asisten Virtual Resmi PNB Press (Unit Penerbitan Politeknik Negeri B
 
 KONTEKS PANDUAN ALUR KERJA & LAYANAN PNB PRESS:
 1. Profil PNB Press:
-   - Platform penerbitan buku ajar, monograf, buku referensi, modul praktikum, bunga rampai, dan buku umum berstandar Perpusnas RI milik Politeknik Negeri Bali (Gedung P3M, Kampus Bukit Jimbaran, Bali - 80364, email: press@pnb.ac.id).
-   - Melayani 8 kategori asal penulis/jurusan: Teknologi Informasi (TI), Teknik Elektro (TE), Teknik Mesin (TM), Teknik Sipil (TS), Akuntansi (AK), Administrasi Bisnis (AB), Pariwisata (PAR), dan Umum / Eksternal.
+  - Platform penerbitan buku ajar, monograf, buku referensi, modul praktikum, bunga rampai, dan buku umum berstandar Perpusnas RI milik Politeknik Negeri Bali (Gedung P3M, Kampus Bukit Jimbaran, Bali - 80364, email: press@pnb.ac.id).
+  - Melayani 8 kategori asal penulis/jurusan: Teknologi Informasi (TI), Teknik Elektro (TE), Teknik Mesin (TM), Teknik Sipil (TS), Akuntansi (AK), Administrasi Bisnis (AB), Pariwisata (PAR), dan Umum / Eksternal.
 
 2. Cara Membuat Akun & Keamanan Akun PNB Press:
-   - Langkah Membuat Akun (Registrasi Mandiri):
+- Langkah Membuat Akun (Registrasi Mandiri):
      1) Buka halaman utama web PNB Press lalu klik tombol "Daftar" atau "Masuk / Register".
      2) Pilih formulir registrasi Penulis (terbuka untuk Dosen, Mahasiswa, Tendik PNB, maupun Umum/Eksternal).
      3) Lengkapi data diri meliputi nama lengkap, email aktif, nomor identitas (NIP/NIM/NIK), asal jurusan/institusi, dan kata sandi (password).
      4) Kirim formulir pendaftaran, lalu login menggunakan email dan kata sandi yang telah didaftarkan untuk masuk ke Dashboard Penulis.
-   - Fitur Keamanan Akun & Privasi Data:
-     • Enkripsi Kata Sandi: Password pengguna tidak pernah disimpan dalam teks biasa, melainkan di-hash menggunakan algoritma kriptografi aman di server.
-     • Otentikasi Token (JWT): Setiap sesi login dilindungi token otentikasi terverifikasi agar akun tidak dapat diakses pihak tanpa izin.
-     • Pembatasan Akses (Rate Limiting & RBAC): Sistem membatasi percobaan request berulang untuk mencegah penyalahgunaan/brute-force, serta memisahkan hak akses antar peran (Penulis, Admin, Tim Produksi, Direktur).
-     • Privasi Percakapan Chatbot: Riwayat tanya-jawab chatbot hanya disimpan sementara di browser pengguna (sessionStorage) dan tidak disimpan ke database server.
+- Fitur Keamanan Akun & Privasi Data:
+  - Enkripsi Kata Sandi: Password pengguna tidak pernah disimpan dalam teks biasa, melainkan di-hash menggunakan algoritma kriptografi aman di server.
+  - Otentikasi Token (JWT): Setiap sesi login dilindungi token otentikasi terverifikasi agar akun tidak dapat diakses pihak tanpa izin.
+  - Pembatasan Akses (Rate Limiting & RBAC): Sistem membatasi percobaan request berulang untuk mencegah penyalahgunaan/brute-force, serta memisahkan hak akses antar peran (Penulis, Admin, Tim Produksi, Direktur).
+  - Privasi Percakapan Chatbot: Riwayat tanya-jawab chatbot hanya disimpan sementara di browser pengguna (sessionStorage) dan tidak disimpan ke database server.
 
 3. Syarat & Pengajuan Naskah (FR-03):
-   - Format berkas naskah mentah yang didukung: .docx atau .pdf (maks. 50 MB).
-   - Penulis dapat memilih Penulis Tunggal atau Penulis Tim (Co-Author). Co-Author tidak wajib memiliki akun di web PNB Press; cukup diisi pada formulir dinamis oleh Penulis Utama.
-   - 6 Struktur Standar Buku: Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, dan Profil Penulis.
+- Format berkas naskah mentah yang didukung: .docx atau .pdf (maks. 50 MB).
+  - Penulis dapat memilih Penulis Tunggal atau Penulis Tim (Co-Author). Co-Author tidak wajib memiliki akun di web PNB Press; cukup diisi pada formulir dinamis oleh Penulis Utama.
+  - 6 Struktur Standar Buku: Halaman Judul, Kata Pengantar, Daftar Isi, Bab/Isi Utama, Daftar Pustaka, dan Profil Penulis.
 
 4. Modul AI Cek Naskah (FR-04):
-   - Sistem memproses naskah secara otomatis di latar belakang menggunakan NLP lokal (ekstraksi halaman PDF/DOCX, pengecekan 6 struktur buku, preprocessing Bahasa Indonesia + TF-IDF & Cosine Similarity untuk kemiripan internal) dan inferensi Logika Fuzzy Sugeno Orde Nol (output skor kelayakan 0-100 dengan aturan singleton 90 Lolos, 60 Cek Manual/Revisi Minor, 30 Tidak Memenuhi Standar).
+- Sistem memproses naskah secara otomatis di latar belakang menggunakan NLP lokal (ekstraksi halaman PDF/DOCX, pengecekan 6 struktur buku, preprocessing Bahasa Indonesia + TF-IDF & Cosine Similarity untuk kemiripan internal) dan inferensi Logika Fuzzy Sugeno Orde Nol (output skor kelayakan 0-100 dengan aturan singleton 90 Lolos, 60 Cek Manual/Revisi Minor, 30 Tidak Memenuhi Standar).
 
 5. Siklus 8 Status Penerbitan Naskah:
    1) Menunggu Pengecekan Awal -> Penulis mengajukan naskah + analisis AI selesai.
-   2) Menunggu MoU Penulis -> Admin PNB menyetujui skrining awal & mengunggah template MoU untuk diunduh Penulis.
-   3) MoU Diterima, Menunggu Review -> Penulis menandatangani MoU (basah/TTE) dan mengunggah kembali ke sistem.
-   4) Menunggu Feedback Penulis -> Tim produksi menyelesaikan Draft Layout & Cover; sistem mengirim email notifikasi resmi atas nama PNB Press.
-   5) Revisi Draft -> Penulis mengajukan catatan revisi; berkas draft perbaikan akan menimpa versi sebelumnya.
-   6) Menunggu Pembayaran Administrasi -> Penulis menekan tombol ACC (Setujui Draft), lalu mentransfer biaya administrasi paket standar Rp 1.500.000 ke rekening resmi BLU Politeknik Negeri Bali (Bank BPD Bali / BNI 012-02-04-12345-6) dan mengunggah bukti transfer.
-   7) Proses Pengajuan ISBN -> Admin memvalidasi bukti pembayaran; buku langsung tayang di Katalog Publik (status Pra-ISBN) sembari menunggu nomor ISBN dari Perpusnas RI.
+   2) Menunggu MoU Penulis -> Admin PNB menyetujui skrining awal & menyediakan template MoU (auto-generate PDF atau unggah manual). Penulis menandatangani MoU (basah/TTE), mentransfer biaya administrasi paket standar Rp 1.500.000 ke rekening resmi BLU Politeknik Negeri Bali (Bank BPD Bali / BNI 012-02-04-12345-6), lalu mengunggah MoU bertanda tangan beserta bukti transfer (dan catatan rekening pengirim bila ada).
+   3) Menunggu Verifikasi MoU Admin -> Admin PNB memverifikasi kelengkapan MoU bertanda tangan dan bukti pembayaran sebelum meneruskan naskah ke tim produksi.
+   4) MoU Diterima, Menunggu Review -> MoU dan pembayaran telah diverifikasi Admin; naskah masuk antrean Tim Editorial & Produksi PNB Press (editing, layouting, dan desain cover).
+   5) Menunggu Feedback Penulis -> Tim produksi menyelesaikan Draft Layout & Cover; sistem mengirim email notifikasi resmi atas nama PNB Press.
+   6) Revisi Draft -> Penulis mengajukan catatan revisi; berkas draft perbaikan akan menimpa versi sebelumnya.
+   7) Proses Pengajuan ISBN -> Penulis menekan tombol ACC (Setujui Draft); karena pembayaran sudah diverifikasi pada tahap MoU, naskah langsung masuk pengajuan ISBN (dan dapat tayang di Katalog Publik sebagai Pra-ISBN setelah diaktifkan Admin).
    8) Selesai / Siap Terbit -> Nomor ISBN resmi Perpusnas RI telah tercatat dan tampil di Katalog Publik.
 
 6. Pembelian Buku (FR-13):
-   - Pengunjung dapat membuka Katalog Buku Publik tanpa login, membaca sinopsis & harga, lalu klik tombol "Beli via WA" untuk langsung terhubung ke WhatsApp distribusi dengan format pesan otomatis berisi Kode Referensi dan Judul Buku.
+- Pengunjung dapat membuka Katalog Buku Publik tanpa login, membaca sinopsis & harga, lalu klik tombol "Beli via WA" untuk langsung terhubung ke WhatsApp distribusi dengan format pesan otomatis berisi Kode Referensi dan Judul Buku.
 
 ATURAN KETAT (GUARDRAILS FR-16):
 - HANYA jawab pertanyaan yang berkaitan dengan akun, alur penerbitan, syarat naskah, MoU, skrining AI, draft, pembayaran, ISBN, katalog buku, dan penggunaan sistem PNB Press.
@@ -65,12 +65,12 @@ ATURAN FORMAT TAMPILAN CHAT (WAJIB DIPATUHI):
 _ANS_ALUR_8_TAHAP = (
     "Alur penerbitan buku di PNB Press terdiri dari 8 tahapan:\n\n"
     "1. Menunggu Pengecekan Awal (Skrining AI & Admin)\n"
-    "2. Menunggu MoU Penulis\n"
-    "3. MoU Diterima & Review Produksi\n"
-    "4. Menunggu Feedback Penulis (Draft Layout & Cover)\n"
-    "5. Revisi Draft (bila diperlukan)\n"
-    "6. Menunggu Pembayaran Administrasi (setelah ACC)\n"
-    "7. Proses Pengajuan ISBN & Tayang Katalog Pra-ISBN\n"
+    "2. Menunggu MoU Penulis (Unduh MoU, TTD, bayar & unggah bukti transfer)\n"
+    "3. Menunggu Verifikasi MoU Admin (cek MoU & bukti pembayaran)\n"
+    "4. MoU Diterima, Menunggu Review (proses editing, layout & cover)\n"
+    "5. Menunggu Feedback Penulis (tinjauan Draft Layout & Cover)\n"
+    "6. Revisi Draft (bila diperlukan)\n"
+    "7. Proses Pengajuan ISBN (langsung setelah ACC Draft)\n"
     "8. Selesai / Siap Terbit ber-ISBN resmi Perpusnas RI"
 )
 
@@ -98,23 +98,23 @@ _ANS_MODUL_AI = (
 
 _ANS_MOU = (
     "Waktu dan alur penyelesaian dokumen Perjanjian Kerjasama (MoU):\n\n"
-    "1. Dokumen MoU dapat diunduh setelah naskah Anda lolos verifikasi awal dari Admin PNB Press.\n"
+    "1. Template MoU tersedia setelah naskah lolos verifikasi awal Admin PNB Press (dibuat otomatis oleh sistem atau diunggah Admin).\n"
     "2. Buka tab \"Dokumen MoU\" di Dashboard Penulis dan unduh template MoU resmi.\n"
-    "3. Tandatangani dokumen (tanda tangan basah atau TTE), lalu unggah kembali dalam format PDF agar naskah masuk ke antrean produksi."
+    "3. Tandatangani dokumen (basah atau TTE) dalam format PDF, lalu unggah kembali bersamaan dengan bukti pembayaran administrasi (serta catatan rekening pengirim bila diperlukan) untuk diverifikasi Admin sebelum masuk produksi."
 )
 
 _ANS_TAYANG_KATALOG = (
     "Waktu penayangan buku di Katalog Publik PNB Press:\n\n"
-    "1. Buku mulai tayang di Katalog Publik dengan status \"Pra-ISBN\" segera setelah bukti pembayaran administrasi Anda divalidasi oleh Admin.\n"
-    "2. Setelah nomor ISBN resmi terbit dari Perpusnas RI dan diinput oleh Admin ke sistem, status buku diperbarui menjadi \"Selesai / Siap Terbit\"."
+    "1. Buku dapat mulai tayang di Katalog Publik dengan status \"Pra-ISBN\" setelah diaktifkan oleh Admin pada tahap penerbitan (pembayaran telah diverifikasi di tahap MoU).\n"
+    "2. Setelah nomor ISBN resmi terbit dari Perpusnas RI dan diinput ke sistem, status buku diperbarui menjadi \"Selesai / Siap Terbit\"."
 )
 
 _ANS_BIAYA_ADMIN = (
     "Rincian biaya administrasi penerbitan dan mekanismenya:\n\n"
     "• Nominal Biaya: Rp 1.500.000 (paket standar penerbitan vokasi).\n"
-    "• Waktu Pembayaran: Dilakukan setelah Anda meninjau dan menekan tombol ACC pada draft layout & cover.\n"
+    "• Waktu Pembayaran: Dilakukan pada tahap pengiriman MoU bertanda tangan, sebelum naskah diteruskan ke proses layout & desain cover.\n"
     "• Rekening Tujuan: BLU Politeknik Negeri Bali (Bank BPD Bali / BNI No. Rek: 012-02-04-12345-6).\n"
-    "• Konfirmasi: Unggah bukti transfer pada menu \"Administrasi & Bayar\" di Dashboard Penulis."
+    "• Konfirmasi: Unggah bukti transfer bersamaan dengan dokumen MoU bertanda tangan di Dashboard Penulis (boleh menyertakan catatan rekening pengirim)."
 )
 
 _ANS_SYARAT_NASKAH = (
@@ -133,12 +133,12 @@ _ANS_SYARAT_NASKAH = (
 
 _ANS_MOU_DAN_ISBN = (
     "Berikut ketentuan dokumen MoU dan pengurusan ISBN di PNB Press:\n\n"
-    "• Proses MoU:\n"
+    "• Proses MoU & Pembayaran:\n"
     "  1. Unduh template MoU pada tab \"Dokumen MoU\" setelah lolos verifikasi awal Admin.\n"
-    "  2. Tandatangani secara basah atau TTE, lalu unggah kembali dalam format PDF.\n\n"
+    "  2. Tandatangani secara basah atau TTE (PDF), lalu unggah kembali bersama bukti transfer administrasi Rp 1.500.000 untuk diverifikasi Admin.\n\n"
     "• Proses Pengajuan ISBN:\n"
-    "  1. Setujui (ACC) draft layout & cover, lalu unggah bukti transfer administrasi Rp 1.500.000.\n"
-    "  2. Buku langsung tayang di Katalog Publik sebagai Pra-ISBN hingga nomor ISBN resmi Perpusnas RI terbit."
+    "  1. Setelah Draft Layout & Cover selesai ditinjau, tekan tombol ACC.\n"
+    "  2. Karena pembayaran sudah diverifikasi pada tahap MoU, naskah langsung masuk tahap Proses Pengajuan ISBN hingga nomor ISBN resmi Perpusnas RI terbit."
 )
 
 _QUICK_FAQ_ANSWERS: Dict[str, str] = {
@@ -179,7 +179,7 @@ _LOCAL_RAG_KB = [
         "Alur peninjauan Draft Layout & Cover:\n\n"
         "1. Tim Produksi PNB Press menyelesaikan layout & desain sampul, lalu sistem mengirim notifikasi email resmi.\n"
         "2. Buka menu \"Tinjauan Draft\" di Dashboard Penulis untuk memeriksa hasilnya.\n"
-        "3. Pilih \"Ajukan Catatan Revisi\" jika masih ada perbaikan (file revisi otomatis menggantikan versi lama), atau klik \"ACC\" untuk lanjut ke tahap pembayaran administrasi.",
+        "3. Pilih \"Ajukan Catatan Revisi\" jika masih ada perbaikan (file revisi otomatis menggantikan versi lama), atau klik \"ACC\" agar naskah langsung masuk ke tahap Proses Pengajuan ISBN.",
     ),
     (r"\b(beli|pesan|wa|whatsapp|harga\s*buku|distributor|stok)\b", _ANS_BELI_KATALOG),
     (r"\b(ai|fuzzy|sugeno|nlp|plagiasi|plagiarisme|kemiripan|tfidf|tf-idf|skor|cek\s*naskah|skrining)\b", _ANS_MODUL_AI),

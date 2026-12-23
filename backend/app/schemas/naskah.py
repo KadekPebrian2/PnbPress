@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 StatusNaskahLiteral = Literal[
     "Menunggu Pengecekan Awal",
     "Menunggu MoU Penulis",
+    "Menunggu Verifikasi MoU Admin",
     "MoU Diterima, Menunggu Review",
     "Menunggu Feedback Penulis",
     "Revisi Draft",
@@ -158,6 +159,11 @@ class NaskahOut(BaseModel):
     file_draft_layout: Optional[str] = None
     file_draft_cover: Optional[str] = None
     file_bukti_bayar: Optional[str] = None
+    catatan_rekening_pengirim: Optional[str] = None
+    is_payment_verified: bool = False
+    sudah_bayar: bool = False
+    sudah_upload_mou_ttd: bool = False
+    siap_ke_mitra: bool = False
     catatan_penolakan: Optional[str] = None
 
     file_cover_final: Optional[str] = None
