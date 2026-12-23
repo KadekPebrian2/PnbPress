@@ -131,7 +131,6 @@ export function ManuscriptProvider({ children }) {
 
   // 3. Penulis Mengunggah MoU Bertanda Tangan (FR-06 -> dikirim ke Admin PNB dulu)
   const uploadSignedMou = async (id, fileMouTtd, fileBuktiBayar = null, catatanRekening = '') => {
-    // fgbfrgrtbtyb
     const formData = new FormData();
     formData.append('file_mou_ttd', fileMouTtd);
     if (fileBuktiBayar) {
