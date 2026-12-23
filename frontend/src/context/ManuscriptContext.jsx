@@ -79,6 +79,7 @@ export function ManuscriptProvider({ children }) {
       formData.append('kategori_buku', payload.kategori_buku || 'Buku Ajar');
       formData.append('id_jurusan', String(Number(payload.id_jurusan) || 1));
       formData.append('kategori_penulis', payload.kategori_penulis || 'dosen');
+      formData.append('nama_penulis_utama', (payload.nama_penulis || payload.nama_penulis_utama || '').trim());
       formData.append('nomor_identitas_penulis', payload.nomor_identitas_penulis || '-');
       formData.append('no_wa_penulis', payload.no_wa_penulis || '-');
       formData.append('tipe_penulis', payload.tipe_penulis || 'tunggal');

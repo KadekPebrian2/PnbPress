@@ -71,6 +71,7 @@ export default function MitraPortal() {
   const [editHarga, setEditHarga] = useState(85000);
   const [editSinopsis, setEditSinopsis] = useState('');
   const [editPublished, setEditPublished] = useState(true);
+  const [coverUploading, setCoverUploading] = useState(false);
 
   const mainRef = useRef(null);
 
@@ -785,14 +786,43 @@ export default function MitraPortal() {
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>URL / Nama Berkas Cover Final:</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
+                    Unggah Gambar Cover Final (.jpg, .png, .webp):
+                  </label>
                   <input
-                    type="text"
-                    value={editCover}
-                    onChange={(e) => setEditCover(e.target.value)}
-                    placeholder="https://... atau Cover_Final.jpg"
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    disabled={coverUploading}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (file.size > 5 * 1024 * 1024) {
+                        showToast('Ukuran gambar cover maksimal 5 MB.');
+                        return;
+                      }
+                      setCoverUploading(true);
+                      try {
+                        const res = await api.uploadPublicCover(file);
+                        const baseHost = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '');
+                        const url = res?.public_url
+                          ? (res.public_url.startsWith('http') ? res.public_url : `${baseHost}${res.public_url}`)
+                          : (res?.filename || file.name);
+                        setEditCover(url);
+                        showToast('Gambar cover final berhasil diunggah.');
+                      } catch (err) {
+                        showToast(err.message || 'Gagal mengunggah gambar cover.');
+                      } finally {
+                        setCoverUploading(false);
+                      }
+                    }}
                   />
+                  <small style={{ display: 'block', color: '#64748b', fontSize: '11px', marginTop: '4px' }}>
+                    {coverUploading
+                      ? 'Mengunggah gambar cover...'
+                      : editCover
+                        ? `Cover aktif: ${editCover}`
+                        : 'Format: .jpg, .jpeg, .png, .webp · Maksimal 5 MB'}
+                  </small>
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Harga Jual Buku (Rp):</label>

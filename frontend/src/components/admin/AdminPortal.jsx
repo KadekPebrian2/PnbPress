@@ -84,7 +84,10 @@ export default function AdminPortal() {
   const countMoU = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS).length;
   const countVerifMoU = manuscripts.filter((m) => m.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN).length;
   const countPayment = manuscripts.filter(
-    (m) => m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && m.file_bukti_bayar
+    (m) =>
+      m.file_bukti_bayar &&
+      m.status !== STATUS_NASKAH.PROSES_PENGAJUAN_ISBN &&
+      m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT
   ).length;
   const countPraIsbn = manuscripts.filter((m) => m.status === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN).length;
 
@@ -1093,6 +1096,26 @@ export default function AdminPortal() {
                       >
                         ⬇ Unduh MoU TTD Penulis
                       </button>
+                      {selectedManuscript.file_bukti_bayar && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleOpenPrivateDoc('bukti_bayar', selectedManuscript.file_bukti_bayar, selectedManuscript.id, 'Bukti Transfer')
+                          }
+                          style={{
+                            background: '#ffffff',
+                            color: '#047857',
+                            border: '1px solid #6ee7b7',
+                            padding: '8px 12px',
+                            borderRadius: '7px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          ⬇ Lihat Bukti Transfer ({selectedManuscript.file_bukti_bayar})
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={forwardingMitra}
@@ -1182,7 +1205,7 @@ export default function AdminPortal() {
                             <span className={`status-pill ${getStatusBadge(m.status)}`}>{m.status}</span>
                           </td>
                           <td style={{ padding: '10px 12px' }}>
-                            {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && m.file_bukti_bayar && (
+                            {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && m.file_bukti_bayar ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1195,7 +1218,24 @@ export default function AdminPortal() {
                               >
                                 Validasi Pembayaran
                               </button>
-                            )}
+                            ) : m.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN && m.file_bukti_bayar ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedManuscript(m);
+                                  switchTab('verif_ai');
+                                }}
+                                style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '6px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                              >
+                                Periksa MoU &amp; Bukti
+                              </button>
+                            ) : m.file_bukti_bayar &&
+                              m.status !== STATUS_NASKAH.PROSES_PENGAJUAN_ISBN &&
+                              m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT ? (
+                              <span style={{ display: 'inline-block', background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '4px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
+                                Bukti Terunggah · Menunggu ACC Draft
+                              </span>
+                            ) : null}
                           </td>
                         </tr>
                       ))}

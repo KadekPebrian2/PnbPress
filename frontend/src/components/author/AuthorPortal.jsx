@@ -792,7 +792,13 @@ export default function AuthorPortal() {
                     {/* Progress Tracker (Alur Penerbitan PRD) */}
                     <div className="mc-stepper">
                       {STATUS_STEPS.map((step, idx) => {
-                        const currentIdx = STATUS_STEPS.findIndex((s) => s.key === m.status);
+                        const rawIdx = STATUS_STEPS.findIndex((s) => s.key === m.status);
+                        const currentIdx =
+                          rawIdx !== -1
+                            ? rawIdx
+                            : m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI
+                              ? STATUS_STEPS.findIndex((s) => s.key === STATUS_NASKAH.PROSES_PENGAJUAN_ISBN)
+                              : -1;
                         const isDone = idx < currentIdx || m.status === STATUS_NASKAH.SELESAI_SIAP_TERBIT;
                         const isCurrent = idx === currentIdx && m.status !== STATUS_NASKAH.SELESAI_SIAP_TERBIT;
                         return (
@@ -832,16 +838,36 @@ export default function AuthorPortal() {
                           >
                             ⬇ Unduh Template MoU
                           </button>
-                          <button
-                            className="btn-action-suc"
-                            onClick={() => {
-                              setActiveDetailNaskah(m);
-                              setSelectedMouFile(null);
-                              setMouUploadModalOpen(true);
-                            }}
-                          >
-                            ⬆ Unggah MoU Bertanda Tangan
-                          </button>
+                          {m.file_mou_ttd ? (
+                            <button
+                              type="button"
+                              disabled
+                              style={{ background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', padding: '7px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: 'not-allowed' }}
+                            >
+                              ✓ MoU &amp; Bukti Bayar Terkirim
+                            </button>
+                          ) : (
+                            <button
+                              className="btn-action-suc"
+                              onClick={() => {
+                                setActiveDetailNaskah(m);
+                                setSelectedMouFile(null);
+                                setSelectedMouPaymentFile(null);
+                                setSenderBankNote('');
+                                setMouUploadModalOpen(true);
+                              }}
+                            >
+                              ⬆ Unggah MoU &amp; Bukti Bayar
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {m.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN && (
+                        <div className="action-row">
+                          <span style={{ background: '#eff6ff', color: '#1e3a8a', border: '1px solid #bfdbfe', padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 700 }}>
+                            ✓ MoU {m.file_bukti_bayar ? '& Bukti Bayar ' : ''}Terkirim · Menunggu Verifikasi Admin
+                          </span>
                         </div>
                       )}
 
@@ -874,6 +900,11 @@ export default function AuthorPortal() {
 
                       {m.status === STATUS_NASKAH.MENUNGGU_PEMBAYARAN_ADMINISTRASI && (
                         <div className="action-row">
+                          {m.file_bukti_bayar && (
+                            <span style={{ background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 700 }}>
+                              ✓ Bukti Transfer Terunggah (Menunggu Validasi Admin)
+                            </span>
+                          )}
                           <button
                             className="btn-action-suc"
                             onClick={() => {
@@ -1294,18 +1325,33 @@ export default function AuthorPortal() {
                             </button>
                           )}
                           {m.status === STATUS_NASKAH.MENUNGGU_MOU_PENULIS && (
-                            <button
-                              className="btn-action-suc"
-                              onClick={() => {
-                                setActiveDetailNaskah(m);
-                                setSelectedMouFile(null);
-                                setSelectedMouPaymentFile(null);
-                                setSenderBankNote('');
-                                setMouUploadModalOpen(true);
-                              }}
-                            >
-                              ⬆ Unggah MoU &amp; Bukti Bayar
-                            </button>
+                            m.file_mou_ttd ? (
+                              <button
+                                type="button"
+                                disabled
+                                style={{ background: '#dcfce7', color: '#166534', border: '1px solid #bbf7d0', padding: '7px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 700, cursor: 'not-allowed' }}
+                              >
+                                ✓ MoU &amp; Bukti Bayar Terkirim
+                              </button>
+                            ) : (
+                              <button
+                                className="btn-action-suc"
+                                onClick={() => {
+                                  setActiveDetailNaskah(m);
+                                  setSelectedMouFile(null);
+                                  setSelectedMouPaymentFile(null);
+                                  setSenderBankNote('');
+                                  setMouUploadModalOpen(true);
+                                }}
+                              >
+                                ⬆ Unggah MoU &amp; Bukti Bayar
+                              </button>
+                            )
+                          )}
+                          {m.status === STATUS_NASKAH.MENUNGGU_VERIFIKASI_MOU_ADMIN && (
+                            <span style={{ background: '#eff6ff', color: '#1e3a8a', border: '1px solid #bfdbfe', padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 700 }}>
+                              ✓ MoU {m.file_bukti_bayar ? '& Bukti Bayar ' : ''}Terkirim · Menunggu Verifikasi Admin
+                            </span>
                           )}
                         </div>
                       </div>
@@ -1475,13 +1521,13 @@ export default function AuthorPortal() {
                   Setiap naskah yang diajukan melalui Author Portal diproses secara transparan mengikuti alur berikut:
                 </p>
                 <ol style={{ paddingLeft: '20px', lineHeight: '1.8', color: '#1e293b' }}>
-                  <li><b>Menunggu Pengecekan Awal:</b> Sistem AI memeriksa struktur bab, jumlah halaman, dan tingkat kemiripan naskah sebelum diverifikasi Admin PNB Press.</li>
-                  <li><b>Menunggu MoU Penulis:</b> Admin mengunggah draf surat perjanjian (MoU); Penulis mengunduh, menandatangani, dan mengunggah kembali.</li>
+                  <li><b>Menunggu Pengecekan Awal:</b> Sistem memeriksa struktur bab, jumlah halaman, dan tingkat kemiripan naskah sebelum diverifikasi Admin PNB Press.</li>
+                  <li><b>Menunggu MoU Penulis:</b> Admin menyiapkan template/draf MoU; Penulis mengunduh, menandatangani, lalu mengunggah MoU bertanda tangan sekaligus bukti transfer biaya administrasi penerbitan.</li>
+                  <li><b>Menunggu Verifikasi MoU Admin:</b> Admin memeriksa kelengkapan MoU bertanda tangan dan bukti pembayaran yang sudah diunggah sebelum meneruskan naskah ke tim produksi (Mitra).</li>
                   <li><b>MoU Diterima, Menunggu Review:</b> Naskah masuk antrean penyuntingan, tata letak (layout), dan desain sampul oleh tim produksi.</li>
-                  <li><b>Menunggu Feedback Penulis:</b> Penulis meninjau pratinjau draft layout & cover untuk memberikan ACC atau catatan revisi.</li>
+                  <li><b>Menunggu Feedback Penulis:</b> Penulis meninjau pratinjau draft layout &amp; cover untuk memberikan ACC atau catatan revisi.</li>
                   <li><b>Revisi Draft:</b> Tim produksi memperbaiki draft berdasarkan catatan revisi Penulis.</li>
-                  <li><b>Menunggu Pembayaran Administrasi:</b> Setelah ACC draft, Penulis mengunggah bukti transfer biaya administrasi penerbitan.</li>
-                  <li><b>Proses Pengajuan ISBN:</b> Admin memvalidasi pembayaran dan mengajukan nomor ISBN resmi ke Perpusnas RI.</li>
+                  <li><b>Proses Pengajuan ISBN:</b> Setelah ACC draft dan validasi administrasi selesai, tim mengajukan nomor ISBN resmi ke Perpusnas RI serta menayangkan buku di Katalog Pra-ISBN.</li>
                   <li><b>Selesai / Siap Terbit:</b> Nomor ISBN terbit dan buku dipublikasikan secara resmi di Katalog Digital PNB Press.</li>
                 </ol>
               </div>
