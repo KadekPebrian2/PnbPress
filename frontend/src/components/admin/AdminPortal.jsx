@@ -231,53 +231,148 @@ export default function AdminPortal() {
 
   const handleOpenMouTemplatePrint = (manuscript) => {
     if (!manuscript) return;
-    const today = new Date().toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
+    const now = new Date();
+    const hari = now.toLocaleDateString('id-ID', { weekday: 'long' });
+    const tanggal = now.getDate();
+    const bulan = now.toLocaleDateString('id-ID', { month: 'long' });
+    const tahun = now.getFullYear();
+    const logoPnbUrl = `${window.location.origin}/pnb-logo.png`;
+    const logoPnbPressUrl = `${window.location.origin}/pnb-press-logo.jpg`;
+    const penulisNama = manuscript.nama_penulis_utama || 'Nama Penulis';
+    const identitas = manuscript.nomor_identitas_penulis || '-';
+    const jurusanNama = getJurusanNama(manuscript.id_jurusan);
+
     const html = `<!doctype html>
 <html lang="id">
 <head>
   <meta charset="utf-8" />
-  <title>Template MoU PNB Press - ${manuscript.kode_referensi}</title>
+  <title>Nota Kesepahaman PNB Press - ${manuscript.kode_referensi}</title>
   <style>
-    body { font-family: 'Times New Roman', serif; max-width: 720px; margin: 40px auto; color: #111827; line-height: 1.6; padding: 0 20px; }
-    h2, h3 { text-align: center; margin: 4px 0; }
-    .meta { margin: 20px 0; border: 1px solid #cbd5e1; padding: 14px 18px; border-radius: 6px; background: #f8fafc; }
-    .sig { display: flex; justify-content: space-between; margin-top: 48px; }
-    .sig > div { width: 45%; text-align: center; }
-    .sig-space { height: 70px; }
-    @media print { .no-print { display: none; } }
+    @page { size: A4; margin: 20mm 22mm; }
+    body { font-family: 'Times New Roman', Times, serif; max-width: 720px; margin: 28px auto; color: #111827; line-height: 1.55; padding: 0 18px; font-size: 12pt; }
+    .center { text-align: center; }
+    .mou-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+    .logo-pnb { width: 92px; height: 92px; object-fit: contain; flex-shrink: 0; }
+    .logo-pnb-press { width: 118px; height: 76px; object-fit: contain; flex-shrink: 0; }
+    .header-center { flex: 1; text-align: center; }
+    .title { font-size: 13pt; font-weight: bold; letter-spacing: 0.4px; margin: 0 0 2px; }
+    .sub-hd { font-weight: bold; font-size: 11pt; line-height: 1.4; margin: 0; }
+    .nomor-box { margin: 8px auto 18px; width: fit-content; font-size: 11pt; text-align: left; }
+    table.pihak { width: 100%; border-collapse: collapse; margin: 12px 0 16px; font-size: 11.5pt; }
+    table.pihak td { vertical-align: top; padding: 6px 6px; border: 1px solid #cbd5e1; }
+    table.pihak td.nama { width: 32%; font-weight: bold; }
+    table.pihak td.sep { width: 3%; text-align: center; }
+    .pasal-hd { text-align: center; font-weight: bold; margin: 14px 0 4px; font-size: 11.5pt; }
+    p { margin: 6px 0; text-align: justify; }
+    .sig { display: flex; justify-content: space-between; margin-top: 34px; font-size: 11.5pt; }
+    .sig > div { width: 46%; text-align: center; }
+    .sig-space { height: 72px; }
+    @media print { .no-print { display: none; } body { margin: 0; padding: 0; } }
   </style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom:20px;padding:10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-family:sans-serif;font-size:13px;">
-    Gunakan <b>Ctrl + P → Save as PDF</b> untuk menyimpan template MoU ini sebagai file PDF.
-    <button onclick="window.print()" style="margin-left:12px;padding:5px 12px;cursor:pointer;">Cetak / Simpan PDF</button>
+  <div class="no-print" style="margin-bottom:20px;padding:10px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-family:sans-serif;font-size:13px;">
+    Gunakan <b>Ctrl + P → Save as PDF</b> untuk menyimpan Nota Kesepahaman ini sebagai file PDF.
+    <button onclick="window.print()" style="margin-left:12px;padding:6px 14px;border-radius:6px;border:0;background:#1e3a8a;color:#fff;font-weight:600;cursor:pointer;">Cetak / Simpan PDF</button>
   </div>
-  <h2>PERJANJIAN KERJASAMA PENERBITAN BUKU (MoU)</h2>
-  <h3>PNB PRESS — POLITEKNIK NEGERI BALI</h3>
-  <p style="text-align:center;font-size:13px;">Nomor Referensi: <b>${manuscript.kode_referensi}</b> · Tanggal: ${today}</p>
-  <div class="meta">
-    <div><b>Judul Naskah:</b> ${manuscript.judul || '-'}</div>
-    <div><b>Penulis Utama:</b> ${manuscript.nama_penulis_utama || '-'} (${manuscript.nomor_identitas_penulis || '-'})</div>
-    <div><b>Jurusan / Unit:</b> ${getJurusanNama(manuscript.id_jurusan)}</div>
-    <div><b>Kategori Buku:</b> ${manuscript.kategori_buku || '-'}</div>
+
+  <div class="mou-header">
+    <img src="${logoPnbUrl}" alt="Politeknik Negeri Bali" class="logo-pnb" />
+    <div class="header-center">
+      <div class="title">NOTA KESEPAHAMAN</div>
+      <div class="sub-hd">
+        ANTARA<br/>
+        POLITEKNIK NEGERI BALI<br/>
+        DENGAN<br/>
+        ${penulisNama.toUpperCase()}<br/>
+        TENTANG<br/>
+        PENERBITAN BUKU &amp; TRI DHARMA PERGURUAN TINGGI
+      </div>
+    </div>
+    <img src="${logoPnbPressUrl}" alt="PNB Press" class="logo-pnb-press" />
   </div>
-  <p>Pihak Pertama (<b>PNB Press Politeknik Negeri Bali</b>) dan Pihak Kedua (<b>${manuscript.nama_penulis_utama || 'Penulis'}</b>) sepakat untuk melaksanakan proses penerbitan buku tersebut di atas sesuai SOP PNB Press, mencakup penyuntingan, tata letak, desain sampul, pengurusan ISBN Perpusnas RI, serta pembayaran biaya administrasi penerbitan melalui rekening resmi BLU Politeknik Negeri Bali.</p>
+  <div class="center">
+    <div class="nomor-box">
+      <div>Nomor PNB : ${manuscript.kode_referensi}/PL8/HK/${tahun}</div>
+      <div>Nomor Mitra : ..............................</div>
+    </div>
+  </div>
+
+  <p>
+    Pada hari ini <b>${hari}</b> tanggal <b>${tanggal}</b> bulan <b>${bulan}</b> tahun <b>${tahun}</b> bertempat di Badung, kami yang bertandatangan di bawah ini:
+  </p>
+
+  <table class="pihak">
+    <tr>
+      <td class="nama">Prof. I Dewa Made Cipta Santosa, ST, M.Sc., Ph.D.</td>
+      <td class="sep">:</td>
+      <td>
+        Selaku Direktur dalam hal ini bertindak dalam jabatannya tersebut berdasarkan Surat Keputusan Menteri Pendidikan Tinggi, Sains, dan Teknologi Republik Indonesia No. 199/M/KEP/2026, tentang Pengangkatan Direktur Politeknik Negeri Bali Tahun 2026-2030, ditetapkan di Jakarta pada tanggal 8 September 2026, yang berkedudukan di Kampus Bukit Jimbaran, Kuta Selatan selanjutnya disebut sebagai <b>PIHAK KESATU</b>.
+      </td>
+    </tr>
+    <tr>
+      <td class="nama">${penulisNama}</td>
+      <td class="sep">:</td>
+      <td>
+        Selaku Penulis Utama (${manuscript.kategori_penulis || 'Penulis'}, No. Identitas: ${identitas}), yang berkedudukan/berasal dari ${jurusanNama}, selanjutnya disebut <b>PIHAK KEDUA</b>.
+      </td>
+    </tr>
+  </table>
+
+  <p>
+    Selanjutnya <b>PIHAK KESATU</b> dan <b>PIHAK KEDUA</b> secara bersama-sama disebut <b>PARA PIHAK</b>, sepakat untuk mengadakan Nota Kesepahaman dengan ketentuan sebagai berikut:
+  </p>
+
+  <div class="pasal-hd">Pasal 1<br/>TUJUAN</div>
+  <p>
+    PARA PIHAK akan saling membantu dalam memajukan kerja sama berdasarkan Nota Kesepahaman ini sesuai dengan sumber daya yang tersedia tanpa mengganggu pelaksanaan fungsi kelembagaan masing-masing.
+  </p>
+
+  <div class="pasal-hd">Pasal 2<br/>RUANG LINGKUP</div>
+  <p>
+    PIHAK KESATU dan PIHAK KEDUA sepakat untuk melaksanakan kerja sama dalam Tri Dharma Perguruan Tinggi melalui penerbitan naskah buku berjudul <b>&ldquo;${manuscript.judul || '-'}&rdquo;</b> (Kode Referensi: <b>${manuscript.kode_referensi}</b>, Kategori: ${manuscript.kategori_buku || '-'}) melalui unit penerbitan PNB Press Politeknik Negeri Bali.
+  </p>
+
+  <div class="pasal-hd">Pasal 3<br/>PELAKSANAAN</div>
+  <p>
+    1) Pelaksanaan kerja sama dan bentuk kegiatan serta pembiayaan yang terkait akan dituangkan secara rinci ke dalam perjanjian tersendiri / ketentuan SOP penerbitan PNB Press.
+  </p>
+  <p>
+    2) PARA PIHAK berkomitmen melaksanakan Nota Kesepahaman ini dan perjanjian pelaksanaannya dengan menjunjung tinggi prinsip integritas, transparansi, dan akuntabilitas serta mematuhi ketentuan peraturan perundang-undangan. Dalam pelaksanaannya, PARA PIHAK sepakat untuk mencegah praktik korupsi, suap, dan gratifikasi yang bertentangan dengan ketentuan peraturan perundang-undangan, serta menghindari dan mengelola benturan kepentingan.
+  </p>
+
+  <div class="pasal-hd">Pasal 4<br/>JANGKA WAKTU</div>
+  <p>
+    Nota Kesepahaman ini berlaku untuk jangka waktu <b>1 (Satu) Tahun</b> terhitung sejak ditandatangani dan dapat diperpanjang berdasarkan kesepakatan PARA PIHAK.
+  </p>
+
+  <div class="pasal-hd">Pasal 5<br/>PENUTUP</div>
+  <p>
+    Demikian Nota Kesepahaman ini dibuat dan ditandatangani pada hari <b>${hari}</b>, tanggal <b>${tanggal}</b> bulan <b>${bulan}</b> tahun <b>${tahun}</b> bertempat di Badung sebagaimana disebutkan pada awal Nota Kesepahaman ini, dibuat dalam rangkap 2 (dua), masing-masing sama ketentuannya, bermeterai cukup dan memiliki kekuatan hukum yang sama.
+  </p>
+
   <div class="sig">
-    <div><b>Pihak Pertama</b><br/>Admin / Pengelola PNB Press<div class="sig-space"></div>( _______________________ )</div>
-    <div><b>Pihak Kedua</b><br/>Penulis Utama<div class="sig-space"></div>( ${manuscript.nama_penulis_utama || '_______________________'} )</div>
+    <div>
+      <b>PIHAK KESATU,</b><br/>
+      Direktur Politeknik Negeri Bali
+      <div class="sig-space"></div>
+      <b><u>Prof. I Dewa Made Cipta Santosa, ST, M.Sc., Ph.D.</u></b>
+    </div>
+    <div>
+      <b>PIHAK KEDUA,</b><br/>
+      Penulis Utama
+      <div class="sig-space"></div>
+      <b><u>${penulisNama}</u></b>
+    </div>
   </div>
 </body>
 </html>`;
-    const win = window.open('', '_blank', 'width=860,height=720');
+    const win = window.open('', '_blank', 'width=880,height=760');
     if (win) {
       win.document.write(html);
       win.document.close();
     } else {
-      showToast('Izinkan pop-up browser untuk melihat preview template MoU.');
+      showToast('Izinkan pop-up browser untuk melihat preview Nota Kesepahaman.');
     }
   };
 
@@ -315,13 +410,14 @@ export default function AdminPortal() {
   // Handler Setujui Kelayakan & Unggah MoU Resmi
   const handleConfirmApproveMou = async (e) => {
     e.preventDefault();
-    if (!selectedManuscript || !mouFile) {
-      showToast('Silakan pilih berkas PDF template MoU terlebih dahulu.');
+    if (!selectedManuscript) return;
+    if (mouMode === 'manual' && !mouFile) {
+      showToast('Silakan pilih berkas PDF MoU terlebih dahulu.');
       return;
     }
     setUploadingMou(true);
     try {
-      await approveAndUploadMou(selectedManuscript.id, mouFile);
+      await approveAndUploadMou(selectedManuscript.id, mouMode === 'manual' ? mouFile : null);
       setMouModalOpen(false);
       setMouFile(null);
     } catch (err) {
@@ -1390,13 +1486,13 @@ export default function AdminPortal() {
               </button>
             </div>
 
-            {mouMode === 'template' && (
+            {mouMode === 'template' ? (
               <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px', marginBottom: '14px', fontSize: '12.5px', color: '#334155' }}>
                 <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '4px' }}>
                   Preview Template MoU Otomatis (Terisi Data Naskah)
                 </div>
                 <p style={{ margin: '0 0 10px', color: '#475569', lineHeight: 1.5 }}>
-                  Template otomatis memuat judul, kode referensi, nama penulis (<b>{selectedManuscript.nama_penulis_utama}</b>), dan jurusan. Klik tombol di bawah untuk pratinjau / simpan PDF lalu lampirkan di kolom unggah.
+                  Template otomatis memuat judul, kode referensi, nama penulis (<b>{selectedManuscript.nama_penulis_utama}</b>), dan jurusan. Klik tombol di bawah untuk pratinjau, atau langsung klik <b>Setujui &amp; Kirim MoU</b>.
                 </p>
                 <button
                   type="button"
@@ -1406,22 +1502,22 @@ export default function AdminPortal() {
                   Preview / Cetak Template MoU (PDF)
                 </button>
               </div>
+            ) : (
+              <div>
+                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
+                  Pilih File MoU Revisi Khusus (.pdf) *
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  required
+                  onChange={(e) => setMouFile(e.target.files?.[0] || null)}
+                />
+                <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '5px' }}>
+                  Format wajib: <b>.pdf</b> · Maksimal <b>10 MB</b>
+                </small>
+              </div>
             )}
-
-            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
-              {mouMode === 'template'
-                ? 'Lampirkan File PDF MoU (hasil template) *'
-                : 'Pilih File MoU Revisi Khusus (.pdf) *'}
-            </label>
-            <input
-              type="file"
-              accept=".pdf"
-              required
-              onChange={(e) => setMouFile(e.target.files?.[0] || null)}
-            />
-            <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '5px' }}>
-              Format wajib: <b>.pdf</b> · Maksimal <b>10 MB</b>
-            </small>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button
                 type="button"
