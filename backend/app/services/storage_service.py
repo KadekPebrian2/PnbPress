@@ -103,6 +103,26 @@ def _supabase_delete_object(bucket: str, object_path: str) -> None:
         pass
 
 
+def delete_stored_file(scope: str, folder: str, filename: str) -> None:
+    """Hapus berkas dari Supabase Storage atau storage lokal (untuk rollback/cleanup)."""
+    if not filename or scope not in {"private", "public"}:
+        return
+    if folder not in PRIVATE_FOLDERS and folder not in PUBLIC_FOLDERS:
+        return
+
+    safe_name = Path(filename).name
+    if is_supabase_storage_enabled():
+        _supabase_delete_object(_get_supabase_bucket(scope), f"{folder}/{safe_name}")
+        return
+
+    target = settings.LOCAL_STORAGE_DIR / scope / folder / safe_name
+    if target.exists() and target.is_file():
+        try:
+            target.unlink()
+        except OSError:
+            pass
+
+
 def download_supabase_bytes(scope: str, folder: str, filename: str) -> Optional[Tuple[bytes, str]]:
     """Ambil bytes berkas dari Supabase Storage Bucket. Mengembalikan None jika tidak ditemukan."""
     if not is_supabase_storage_enabled():
@@ -191,6 +211,65 @@ def ensure_storage_dirs() -> None:
         (settings.LOCAL_STORAGE_DIR / "public" / folder).mkdir(parents=True, exist_ok=True)
 
 
+def save_bytes_file(
+    content: bytes,
+    ext: str,
+    folder: str,
+    prefix: str,
+    overwrite_existing: Optional[str] = None,
+) -> str:
+    """Simpan berkas hasil generate server (misal PDF MoU otomatis) ke Supabase atau lokal."""
+    if folder not in PRIVATE_FOLDERS and folder not in PUBLIC_FOLDERS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Folder penyimpanan tidak valid.")
+
+    ext = ext.lower()
+    allowed_exts = ALLOWED_EXTENSIONS.get(folder, set())
+    if ext not in allowed_exts:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Format berkas '{ext}' tidak diizinkan untuk folder '{folder}'.",
+        )
+    if not content:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Berkas hasil generate kosong.")
+
+    max_bytes = MAX_FILE_BYTES.get(folder, 10 * 1024 * 1024)
+    if len(content) > max_bytes:
+        max_mb = max_bytes // (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Ukuran berkas melebihi batas maksimal ({max_mb} MB).",
+        )
+    if not validate_file_magic_bytes(ext, content):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Isi berkas tidak sesuai dengan format {ext} yang valid.",
+        )
+
+    scope = "public" if folder in PUBLIC_FOLDERS else "private"
+    safe_prefix = re.sub(r"[^a-zA-Z0-9_-]", "_", prefix)
+    filename = f"{safe_prefix}_{uuid.uuid4().hex[:8]}{ext}"
+
+    if is_supabase_storage_enabled():
+        mime_type = MIME_BY_EXT.get(ext) or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        _supabase_upload_bytes(_get_supabase_bucket(scope), f"{folder}/{filename}", content, mime_type)
+        if overwrite_existing and Path(overwrite_existing).name != filename:
+            _supabase_delete_object(_get_supabase_bucket(scope), f"{folder}/{Path(overwrite_existing).name}")
+        return filename
+
+    ensure_storage_dirs()
+    target_dir = settings.LOCAL_STORAGE_DIR / scope / folder
+    dest = target_dir / filename
+    dest.write_bytes(content)
+    if overwrite_existing and Path(overwrite_existing).name != filename:
+        old_path = target_dir / Path(overwrite_existing).name
+        if old_path.exists() and old_path.is_file():
+            try:
+                old_path.unlink()
+            except OSError:
+                pass
+    return filename
+
+
 async def save_upload_file(
     upload: UploadFile,
     folder: str,
@@ -230,28 +309,27 @@ async def save_upload_file(
     safe_prefix = re.sub(r"[^a-zA-Z0-9_-]", "_", prefix)
     filename = f"{safe_prefix}_{uuid.uuid4().hex[:8]}{ext}"
 
-    # Mode Supabase: simpan langsung ke Supabase Storage tanpa menyimpan file di folder lokal VS Code
+    # Mode Supabase: unggah baru dulu, baru hapus file lama setelah sukses
     if is_supabase_storage_enabled():
-        if overwrite_existing:
-            old_name = Path(overwrite_existing).name
-            _supabase_delete_object(_get_supabase_bucket(scope), f"{folder}/{old_name}")
         mime_type = MIME_BY_EXT.get(ext) or mimetypes.guess_type(filename)[0] or "application/octet-stream"
         _supabase_upload_bytes(_get_supabase_bucket(scope), f"{folder}/{filename}", content, mime_type)
+        if overwrite_existing and Path(overwrite_existing).name != filename:
+            old_name = Path(overwrite_existing).name
+            _supabase_delete_object(_get_supabase_bucket(scope), f"{folder}/{old_name}")
         return filename
 
     # Fallback mode lokal (hanya jika STORAGE_MODE=local)
     ensure_storage_dirs()
     target_dir = settings.LOCAL_STORAGE_DIR / scope / folder
-    if overwrite_existing:
+    dest = target_dir / filename
+    dest.write_bytes(content)
+    if overwrite_existing and Path(overwrite_existing).name != filename:
         old_path = target_dir / Path(overwrite_existing).name
         if old_path.exists() and old_path.is_file():
             try:
                 old_path.unlink()
             except OSError:
                 pass
-
-    dest = target_dir / filename
-    dest.write_bytes(content)
     return filename
 
 

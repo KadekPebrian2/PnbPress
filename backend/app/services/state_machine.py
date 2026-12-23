@@ -12,12 +12,20 @@ class StatusNaskah:
     MOU_DITERIMA_MENUNGGU_REVIEW = "MoU Diterima, Menunggu Review"
     MENUNGGU_FEEDBACK_PENULIS = "Menunggu Feedback Penulis"
     REVISI_DRAFT = "Revisi Draft"
+    # Dipertahankan hanya untuk kompatibilitas data lama
     MENUNGGU_PEMBAYARAN_ADMINISTRASI = "Menunggu Pembayaran Administrasi"
     PROSES_PENGAJUAN_ISBN = "Proses Pengajuan ISBN"
     SELESAI_SIAP_TERBIT = "Selesai / Siap Terbit"
 
 
-# Transisi status yang valid sesuai PRD + verifikasi MoU Admin sebelum ke Mitra
+# Status yang mewajibkan MoU ttd & bukti pembayaran sudah terunggah
+STATUS_WAJIB_MOU_DAN_BAYAR = {
+    StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN,
+    StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW,
+    StatusNaskah.MENUNGGU_FEEDBACK_PENULIS,
+}
+
+# Transisi status baru: MoU + Bukti Bayar -> Verifikasi Admin -> Mitra -> Feedback -> ACC -> ISBN
 ALLOWED_TRANSITIONS = {
     StatusNaskah.MENUNGGU_PENGECEKAN_AWAL: {StatusNaskah.MENUNGGU_MOU_PENULIS},
     StatusNaskah.MENUNGGU_MOU_PENULIS: {StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN},
@@ -28,8 +36,9 @@ ALLOWED_TRANSITIONS = {
     StatusNaskah.MOU_DITERIMA_MENUNGGU_REVIEW: {StatusNaskah.MENUNGGU_FEEDBACK_PENULIS},
     StatusNaskah.MENUNGGU_FEEDBACK_PENULIS: {
         StatusNaskah.REVISI_DRAFT,
-        StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI,
-        StatusNaskah.Menunggu_FEEDBACK_PENULIS if hasattr(StatusNaskah, "Menunggu_FEEDBACK_PENULIS") else StatusNaskah.MENUNGGU_FEEDBACK_PENULIS,
+        StatusNaskah.PROSES_PENGAJUAN_ISBN,
+        StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI,  # fallback data lama
+        StatusNaskah.MENUNGGU_FEEDBACK_PENULIS,         # re-upload draft oleh Mitra
     },
     StatusNaskah.REVISI_DRAFT: {StatusNaskah.MENUNGGU_FEEDBACK_PENULIS},
     StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI: {StatusNaskah.PROSES_PENGAJUAN_ISBN},
@@ -37,7 +46,6 @@ ALLOWED_TRANSITIONS = {
     StatusNaskah.SELESAI_SIAP_TERBIT: set(),
 }
 
-# Peran yang berwenang melakukan transisi ke status tujuan
 ALLOWED_ROLES_FOR_TARGET = {
     StatusNaskah.MENUNGGU_MOU_PENULIS: {"admin_pnb"},
     StatusNaskah.MENUNGGU_VERIFIKASI_MOU_ADMIN: {"penulis"},
@@ -45,7 +53,7 @@ ALLOWED_ROLES_FOR_TARGET = {
     StatusNaskah.MENUNGGU_FEEDBACK_PENULIS: {"mitra", "admin_pnb"},
     StatusNaskah.REVISI_DRAFT: {"penulis"},
     StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI: {"penulis", "admin_pnb"},
-    StatusNaskah.PROSES_PENGAJUAN_ISBN: {"admin_pnb"},
+    StatusNaskah.PROSES_PENGAJUAN_ISBN: {"penulis", "admin_pnb"},
     StatusNaskah.SELESAI_SIAP_TERBIT: {"mitra", "admin_pnb"},
 }
 
@@ -58,7 +66,7 @@ def transition_naskah_status(
     keterangan: str,
     actor_role: Optional[str] = None,
 ) -> RiwayatStatusNaskah:
-    """Validasi perpindahan status alur 8 tahap, cek peran, dan catat otomatis ke riwayat_status_naskah."""
+    """Validasi perpindahan status 8 tahap, peran, syarat MoU+bukti bayar, & catat audit log."""
     current = naskah.status
     allowed = ALLOWED_TRANSITIONS.get(current, set())
     if new_status not in allowed:
@@ -74,6 +82,44 @@ def transition_naskah_status(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Peran '{actor_role}' tidak berwenang mengubah status ke '{new_status}'.",
             )
+
+    # Pembayaran lama hanya boleh divalidasi Admin
+    if (
+        current == StatusNaskah.MENUNGGU_PEMBAYARAN_ADMINISTRASI
+        and new_status == StatusNaskah.PROSES_PENGAJUAN_ISBN
+        and actor_role == "penulis"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Validasi status pembayaran lama hanya dapat dilakukan oleh Admin PNB.",
+        )
+
+    # Lompat langsung ke ISBN dari Feedback hanya boleh jika pembayaran sudah diverifikasi Admin
+    if (
+        current == StatusNaskah.MENUNGGU_FEEDBACK_PENULIS
+        and new_status == StatusNaskah.PROSES_PENGAJUAN_ISBN
+        and not getattr(naskah, "is_payment_verified", False)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Pembayaran belum diverifikasi Admin PNB sehingga belum dapat langsung masuk Proses Pengajuan ISBN.",
+        )
+
+    if new_status in STATUS_WAJIB_MOU_DAN_BAYAR:
+        kurang = []
+        if not naskah.file_mou_ttd:
+            kurang.append("dokumen MoU bertanda tangan")
+        if not naskah.file_bukti_bayar:
+            kurang.append("bukti pembayaran")
+        if kurang:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Naskah belum dapat dilanjutkan ke '{new_status}'. Belum diunggah: {' dan '.join(kurang)}.",
+            )
+
+    # Bila Admin mengembalikan naskah ke tahap MoU Penulis, reset status verifikasi bayar
+    if new_status == StatusNaskah.MENUNGGU_MOU_PENULIS:
+        naskah.is_payment_verified = False
 
     audit = RiwayatStatusNaskah(
         id_naskah=naskah.id,

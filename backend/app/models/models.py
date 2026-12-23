@@ -87,6 +87,8 @@ class Naskah(Base):
     file_draft_layout = Column(Text, nullable=True)
     file_draft_cover = Column(Text, nullable=True)
     file_bukti_bayar = Column(Text, nullable=True)
+    catatan_rekening_pengirim = Column(Text, nullable=True)
+    is_payment_verified = Column(Boolean, nullable=False, default=False)
     catatan_penolakan = Column(Text, nullable=True)
 
     # Data Katalog Publik & ISBN

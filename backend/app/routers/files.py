@@ -73,6 +73,23 @@ def get_signed_download_url(
     if current_user.role == "penulis" and naskah.id_penulis != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tidak berhak mengakses dokumen privat ini.")
 
+    allowed_files = {
+        f for f in (
+            naskah.file_naskah_mentah,
+            naskah.file_mou_admin,
+            naskah.file_mou_ttd,
+            naskah.file_draft_layout,
+            naskah.file_draft_cover,
+            naskah.file_bukti_bayar,
+        )
+        if f
+    }
+    if not filename or filename not in allowed_files:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Berkas tidak terkait dengan naskah ini.",
+        )
+
     token = generate_signed_token("private", folder, filename, current_user.id)
     return {
         "signed_url": f"/api/v1/files/download?folder={folder}&filename={filename}&uid={current_user.id}&token={token}",
