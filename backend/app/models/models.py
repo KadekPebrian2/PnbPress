@@ -163,9 +163,9 @@ class RiwayatStatusNaskah(Base):
 
     id = Column(Uuid(as_uuid=False), primary_key=True, default=_uuid_str)
     id_naskah = Column(Uuid(as_uuid=False), ForeignKey("naskah.id", ondelete="CASCADE"), nullable=False, index=True)
-    status_sebelumnya = Column(String(50), nullable=True)
-    status_baru = Column(String(50), nullable=False)
-    diubah_oleh = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    status_sebelumnya = Column(String(100), nullable=True)
+    status_baru = Column(String(100), nullable=False)
+    diubah_oleh = Column(Uuid(as_uuid=False), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     keterangan = Column(Text, nullable=True)
     waktu_perubahan = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
