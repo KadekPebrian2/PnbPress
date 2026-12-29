@@ -500,13 +500,12 @@ export default function Login() {
         .g-overlay {
           position: fixed;
           inset: 0;
-          background: rgba(31, 41, 55, 0.72);
-          backdrop-filter: blur(3px);
+          background: rgba(15, 23, 42, 0.65);
           display: grid;
           place-items: center;
           z-index: 100;
-          padding: 16px;
-          animation: authFade .2s ease;
+          padding: 20px;
+          animation: authFade .16s ease;
         }
         @keyframes authFade {
           from { opacity: 0; }
@@ -514,12 +513,12 @@ export default function Login() {
         }
         .g-modal {
           width: 100%;
-          max-width: 390px;
+          max-width: 440px;
           background: #fff;
-          border-radius: 16px;
-          padding: 26px 24px 20px;
-          box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
-          animation: authCardIn .25s cubic-bezier(.22, .8, .3, 1);
+          border-radius: 18px;
+          padding: 28px 26px 22px;
+          box-shadow: 0 20px 42px -12px rgba(15, 23, 42, 0.35);
+          animation: authCardIn .18s cubic-bezier(.22, 1, .36, 1);
         }
         .g-head {
           text-align: center;

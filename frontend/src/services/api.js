@@ -140,6 +140,32 @@ export const api = {
         filename
       )}&naskah_id=${encodeURIComponent(naskah_id)}`
     ),
+  fetchPrivatePreview: async (folder, filename, naskah_id) => {
+    const res = await api.getSignedUrl(folder, filename, naskah_id);
+    const targetPath = res?.preview_url || res?.signed_url;
+    if (!targetPath) {
+      throw new Error('URL pratinjau dokumen tidak tersedia.');
+    }
+    const baseRoot = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+    const suffix = targetPath.includes('/files/download') ? '&inline=1' : '';
+    const fullUrl = targetPath.startsWith('http')
+      ? `${targetPath}${suffix}`
+      : `${baseRoot}${targetPath}${suffix}`;
+    const fileRes = await fetch(fullUrl);
+    if (!fileRes.ok) {
+      let errMsg = `Gagal memuat pratinjau (${fileRes.status})`;
+      try {
+        const errData = await fileRes.json();
+        if (errData?.detail) errMsg = errData.detail;
+      } catch {
+        // abaikan jika respons bukan JSON
+      }
+      throw new Error(errMsg);
+    }
+    return fileRes;
+  },
+  fetchPublicFile: (folder, filename) =>
+    request(`/files/public/${encodeURIComponent(folder)}/${encodeURIComponent(filename)}`),
 
   // Chatbot Bantuan Asisten Virtual PNB Press (FR-16: POST /api/chatbot)
   chatbot: async (message, history = []) => {

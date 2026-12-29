@@ -689,21 +689,24 @@ export default function MitraPortal() {
 
       {/* MODAL UPLOAD DRAFT LAYOUT & COVER (FR-08) */}
       {draftModalOpen && selectedManuscript && (
-        <div className="modal-overlay">
-          <div className="modal-card">
+        <div
+          className="modal-overlay"
+          onClick={() => !isUploadingDraft && setDraftModalOpen(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-hd">
               <h3>Unggah Draft Produksi (White-Label PNB Press)</h3>
-              <button className="c-btn" onClick={() => setDraftModalOpen(false)}>✕</button>
+              <button className="c-btn" disabled={isUploadingDraft} onClick={() => setDraftModalOpen(false)}>✕</button>
             </div>
             <div className="modal-body">
-              <p>
+              <p style={{ fontSize: '13.5px', lineHeight: 1.55, marginBottom: '16px' }}>
                 Unggah draft tata letak isi dan desain sampul untuk naskah <b>{selectedManuscript.judul}</b>.
                 Sistem akan otomatis mengirim notifikasi email resmi kepada Penulis <b>atas nama PNB Press</b>.
               </p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Layout (.pdf) *:</label>
+              <div style={{ display: 'grid', gap: '16px' }}>
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#0f172a', marginBottom: '6px' }}>Unggah Berkas Draft Layout (.pdf) *:</label>
                   <input
                     type="file"
                     accept=".pdf"
@@ -712,14 +715,14 @@ export default function MitraPortal() {
                       setLayoutFile(f);
                       setLayoutFileName(f ? f.name : '');
                     }}
-                    style={{ width: '100%', marginBottom: '4px', fontSize: '12px' }}
+                    style={{ width: '100%', fontSize: '13px' }}
                   />
                   {layoutFileName && (
-                    <small style={{ color: '#16a34a', fontWeight: '600' }}>Terpilih: {layoutFileName}</small>
+                    <small style={{ display: 'block', marginTop: '6px', color: '#16a34a', fontWeight: '600' }}>Terpilih: {layoutFileName}</small>
                   )}
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Unggah Berkas Draft Cover (.jpg / .png) *:</label>
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#0f172a', marginBottom: '6px' }}>Unggah Berkas Draft Cover (.jpg / .png) *:</label>
                   <input
                     type="file"
                     accept=".jpg,.jpeg,.png"
@@ -728,10 +731,10 @@ export default function MitraPortal() {
                       setCoverFile(f);
                       setCoverFileName(f ? f.name : '');
                     }}
-                    style={{ width: '100%', marginBottom: '4px', fontSize: '12px' }}
+                    style={{ width: '100%', fontSize: '13px' }}
                   />
                   {coverFileName && (
-                    <small style={{ color: '#16a34a', fontWeight: '600' }}>Terpilih: {coverFileName}</small>
+                    <small style={{ display: 'block', marginTop: '6px', color: '#16a34a', fontWeight: '600' }}>Terpilih: {coverFileName}</small>
                   )}
                 </div>
               </div>
@@ -774,19 +777,22 @@ export default function MitraPortal() {
 
       {/* MODAL UNGGAH COVER FINAL, HARGA & SINOPSIS KATALOG PRA-ISBN (FR-11) */}
       {catalogModalOpen && selectedManuscript && (
-        <div className="modal-overlay">
-          <div className="modal-card">
+        <div
+          className="modal-overlay"
+          onClick={() => !coverUploading && setCatalogModalOpen(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-hd">
               <h3>Katalog Publik Pra-ISBN ({selectedManuscript.kode_referensi})</h3>
-              <button className="c-btn" onClick={() => setCatalogModalOpen(false)}>✕</button>
+              <button className="c-btn" disabled={coverUploading} onClick={() => setCatalogModalOpen(false)}>✕</button>
             </div>
             <div className="modal-body">
-              <p style={{ marginBottom: '12px' }}>
+              <p style={{ marginBottom: '16px', fontSize: '13.5px', lineHeight: 1.55 }}>
                 Lengkapi Cover Final, harga jual resmi, dan sinopsis buku <b>{selectedManuscript.judul}</b> untuk ditayangkan di Katalog Publik PNB Press.
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px' }}>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#0f172a', marginBottom: '6px' }}>
                     Unggah Gambar Cover Final (.jpg, .png, .webp):
                   </label>
                   <input
@@ -815,41 +821,58 @@ export default function MitraPortal() {
                         setCoverUploading(false);
                       }
                     }}
+                    style={{ fontSize: '13px', width: '100%' }}
                   />
-                  <small style={{ display: 'block', color: '#64748b', fontSize: '11px', marginTop: '4px' }}>
-                    {coverUploading
-                      ? 'Mengunggah gambar cover...'
-                      : editCover
-                        ? `Cover aktif: ${editCover}`
-                        : 'Format: .jpg, .jpeg, .png, .webp · Maksimal 5 MB'}
-                  </small>
+                  {coverUploading ? (
+                    <small style={{ display: 'block', color: '#1e3a8a', fontWeight: 600, fontSize: '12px', marginTop: '6px' }}>
+                      Mengunggah gambar cover...
+                    </small>
+                  ) : editCover ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px', padding: '6px 10px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                      {(editCover.startsWith('http') || editCover.startsWith('/api/')) && (
+                        <img
+                          src={editCover}
+                          alt="Preview Cover"
+                          style={{ width: '36px', height: '48px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #cbd5e1', flexShrink: 0 }}
+                        />
+                      )}
+                      <small style={{ color: '#334155', fontSize: '12px', wordBreak: 'break-word' }}>
+                        Cover aktif: <b>{editCover.split('/').pop()}</b>
+                      </small>
+                    </div>
+                  ) : (
+                    <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '6px' }}>
+                      Format: .jpg, .jpeg, .png, .webp · Maksimal 5 MB
+                    </small>
+                  )}
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Harga Jual Buku (Rp):</label>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#0f172a', marginBottom: '6px' }}>Harga Jual Buku (Rp):</label>
                   <input
                     type="number"
                     min="0"
                     value={editHarga}
                     onChange={(e) => setEditHarga(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
+                    style={{ width: '100%', padding: '10px 13px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13.5px', boxSizing: 'border-box' }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Sinopsis Buku Publik:</label>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#0f172a', marginBottom: '6px' }}>Sinopsis Buku Publik:</label>
                   <textarea
-                    rows={4}
+                    rows={6}
                     value={editSinopsis}
                     onChange={(e) => setEditSinopsis(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '12.5px' }}
+                    style={{ width: '100%', minHeight: '136px', padding: '10px 13px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '13.5px', lineHeight: 1.55, resize: 'vertical', boxSizing: 'border-box' }}
                   />
                 </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', fontWeight: '600', color: '#0f172a', cursor: 'pointer', padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
                   <input
                     type="checkbox"
                     checked={editPublished}
                     onChange={(e) => setEditPublished(e.target.checked)}
+                    style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                   />
-                  <span>Tayangkan langsung di Web Katalog Publik (is_published = true)</span>
+                  <span>Tayangkan langsung di Web Katalog Publik</span>
                 </label>
               </div>
             </div>
@@ -877,27 +900,30 @@ export default function MitraPortal() {
 
       {/* MODAL INPUT ISBN (FR-12) */}
       {isbnModalOpen && selectedManuscript && (
-        <div className="modal-overlay">
-          <div className="modal-card">
+        <div
+          className="modal-overlay"
+          onClick={() => setIsbnModalOpen(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-hd">
               <h3>Input Nomor ISBN Resmi Perpusnas RI</h3>
               <button className="c-btn" onClick={() => setIsbnModalOpen(false)}>✕</button>
             </div>
             <div className="modal-body">
-              <p>
+              <p style={{ fontSize: '13.5px', lineHeight: 1.55 }}>
                 Masukkan nomor ISBN resmi yang telah diterbitkan oleh Perpustakaan Nasional RI untuk buku <b>{selectedManuscript.judul}</b>.
               </p>
-              <div style={{ marginTop: '12px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', marginBottom: '4px' }}>Nomor ISBN (Format: 978-623-xxxx-xx-x):</label>
+              <div style={{ marginTop: '14px' }}>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#0f172a', marginBottom: '6px' }}>Nomor ISBN (Format: 978-623-xxxx-xx-x):</label>
                 <input
                   type="text"
                   value={isbnInput}
                   onChange={(e) => setIsbnInput(e.target.value)}
                   placeholder="978-623-8821-xx-x"
-                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '7px', fontSize: '13px', fontFamily: 'monospace' }}
+                  style={{ width: '100%', padding: '10px 13px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px', fontFamily: 'monospace', boxSizing: 'border-box' }}
                 />
               </div>
-              <small style={{ color: '#16a34a', display: 'block', marginTop: '6px' }}>
+              <small style={{ color: '#16a34a', display: 'block', marginTop: '8px', fontSize: '12.5px', fontWeight: 600 }}>
                 Status naskah akan otomatis berubah menjadi "Selesai / Siap Terbit".
               </small>
             </div>
