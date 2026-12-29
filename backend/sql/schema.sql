@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(150) UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     role VARCHAR(20) NOT NULL CHECK (role IN ('penulis', 'admin_pnb', 'mitra', 'direktur')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    picture TEXT,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 -- 2. Tabel Master Jurusan (Politeknik Negeri Bali + Umum / Eksternal)
@@ -64,6 +65,8 @@ CREATE TABLE IF NOT EXISTS naskah (
     file_draft_layout TEXT,
     file_draft_cover TEXT,
     file_bukti_bayar TEXT,
+    catatan_rekening_pengirim TEXT,
+    is_payment_verified BOOLEAN NOT NULL DEFAULT FALSE,
     catatan_penolakan TEXT,
 
     -- Data Katalog Publik & ISBN
@@ -74,8 +77,8 @@ CREATE TABLE IF NOT EXISTS naskah (
     is_published BOOLEAN NOT NULL DEFAULT FALSE,
     tanggal_terbit DATE,
 
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 -- 4. Tabel Anggota Tim Penulis (Co-Author — tanpa wajib akun)
@@ -87,7 +90,7 @@ CREATE TABLE IF NOT EXISTS anggota_penulis (
     kategori_anggota VARCHAR(20) NOT NULL CHECK (kategori_anggota IN ('dosen', 'mahasiswa', 'tendik', 'umum')),
     nomor_identitas VARCHAR(50),
     urutan_penulis INT NOT NULL DEFAULT 2,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 -- 5. Tabel Riwayat Catatan Revisi
@@ -97,18 +100,18 @@ CREATE TABLE IF NOT EXISTS revisi_naskah (
     id_pengirim UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     catatan_revisi TEXT NOT NULL,
     revisi_ke INT NOT NULL DEFAULT 1,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 -- 6. Tabel Audit Log Perubahan Status (State Machine)
 CREATE TABLE IF NOT EXISTS riwayat_status_naskah (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     id_naskah UUID NOT NULL REFERENCES naskah(id) ON DELETE CASCADE,
-    status_sebelumnya VARCHAR(50),
-    status_baru VARCHAR(50) NOT NULL,
-    diubah_oleh UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    status_sebelumnya VARCHAR(100),
+    status_baru VARCHAR(100) NOT NULL,
+    diubah_oleh UUID REFERENCES users(id) ON DELETE RESTRICT,
     keterangan TEXT,
-    waktu_perubahan TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    waktu_perubahan TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 -- Indeks untuk optimasi query filter dashboard & katalog
