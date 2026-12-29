@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { api, getAuthToken } from '../services/api';
 import { useAuth } from './AuthContext';
 
@@ -12,12 +12,13 @@ export function ManuscriptProvider({ children }) {
   const [loading, setLoading] = useState(false);
   const [notification, setNotification] = useState(null);
 
-  const notify = (title, message, type = 'info') => {
-    setNotification({ title, message, type, id: Date.now() });
+  const notify = useCallback((title, message, type = 'info') => {
+    const id = Date.now();
+    setNotification({ title, message, type, id });
     setTimeout(() => {
-      setNotification((curr) => (curr?.id ? null : curr));
+      setNotification((curr) => (curr?.id === id ? null : curr));
     }, 4500);
-  };
+  }, []);
 
   const userId = currentUser?.id;
   const userRole = currentUser?.role;
@@ -217,33 +218,37 @@ export function ManuscriptProvider({ children }) {
     notify('Katalog Diperbarui', 'Data buku pada katalog publik berhasil disimpan.', 'info');
   };
 
-  const resetToSeed = () => {
+  const resetToSeed = useCallback(() => {
     refreshManuscripts();
-  };
+  }, [refreshManuscripts]);
+
+  const contextValue = useMemo(
+    () => ({
+      manuscripts,
+      loading,
+      refreshManuscripts,
+      submitManuscript,
+      approveAndUploadMou,
+      requestInitialRevision,
+      reuploadInitialNaskah,
+      uploadSignedMou,
+      forwardMouToMitra,
+      uploadDraftProduction,
+      submitRevisionNotes,
+      accDraft,
+      uploadPaymentReceipt,
+      validatePaymentAndPublish,
+      inputFinalIsbn,
+      updateCatalogDetails,
+      resetToSeed,
+      notification,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [manuscripts, loading, refreshManuscripts, notification]
+  );
 
   return (
-    <ManuscriptContext.Provider
-      value={{
-        manuscripts,
-        loading,
-        refreshManuscripts,
-        submitManuscript,
-        approveAndUploadMou,
-        requestInitialRevision,
-        reuploadInitialNaskah,
-        uploadSignedMou,
-        forwardMouToMitra,
-        uploadDraftProduction,
-        submitRevisionNotes,
-        accDraft,
-        uploadPaymentReceipt,
-        validatePaymentAndPublish,
-        inputFinalIsbn,
-        updateCatalogDetails,
-        resetToSeed,
-        notification,
-      }}
-    >
+    <ManuscriptContext.Provider value={contextValue}>
       {children}
       {notification && (
         <div className={`prd-notification prd-toast-${notification.type}`} role="alert">

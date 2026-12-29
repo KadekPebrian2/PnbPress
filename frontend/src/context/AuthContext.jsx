@@ -373,23 +373,23 @@ export function AuthProvider({ children }) {
             position: 'fixed',
             inset: 0,
             background: 'rgba(15, 23, 42, 0.58)',
-            backdropFilter: 'blur(2px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             zIndex: 9999,
-            padding: '16px',
+            padding: '20px',
           }}
           onClick={() => setLogoutModalOpen(false)}
         >
           <div
             style={{
               background: '#ffffff',
-              borderRadius: '16px',
-              maxWidth: '400px',
+              borderRadius: '18px',
+              border: '1px solid #e2e8f0',
+              maxWidth: '450px',
               width: '100%',
-              padding: '24px',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)',
+              padding: '28px',
+              boxShadow: '0 20px 38px -10px rgba(15, 23, 42, 0.22)',
               textAlign: 'center',
             }}
             onClick={(e) => e.stopPropagation()}

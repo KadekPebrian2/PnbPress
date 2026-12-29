@@ -1542,23 +1542,23 @@ export default function AuthorPortal() {
       {/* MODAL 1: PROSES SUBMIT NASKAH */}
       {aiProcessingModal && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '20px' }}
           onClick={() => setAiProcessingModal(null)}
         >
           <div
-            style={{ background: '#fff', padding: '24px', borderRadius: '14px', maxWidth: '420px', width: '100%', textAlign: 'center', position: 'relative' }}
+            style={{ background: '#fff', padding: '28px', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '480px', width: '100%', textAlign: 'center', position: 'relative', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <button
               type="button"
               aria-label="Tutup"
               onClick={() => setAiProcessingModal(null)}
-              style={{ ...modalCloseBtnStyle, position: 'absolute', top: '12px', right: '12px' }}
+              style={{ ...modalCloseBtnStyle, position: 'absolute', top: '14px', right: '14px' }}
             >
               ✕
             </button>
             <h3 style={{ marginBottom: '10px', paddingRight: '24px' }}>Memproses Pengajuan Naskah</h3>
-            <p style={{ color: '#475569', fontSize: '14px', margin: 0 }}>{aiProcessingModal.text}</p>
+            <p style={{ color: '#475569', fontSize: '14px', margin: 0, lineHeight: 1.55 }}>{aiProcessingModal.text}</p>
           </div>
         </div>
       )}
@@ -1566,11 +1566,11 @@ export default function AuthorPortal() {
       {/* MODAL 2: DETAIL NASKAH & AUDIT LOG */}
       {activeDetailNaskah && !mouUploadModalOpen && !revisiModalOpen && !paymentModalOpen && !reuploadModalOpen && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '20px' }}
           onClick={() => setActiveDetailNaskah(null)}
         >
           <div
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '680px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '760px', width: '100%', maxHeight: '88vh', overflowY: 'auto', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
@@ -1613,12 +1613,12 @@ export default function AuthorPortal() {
       {/* MODAL 3: UNGGAH MOU BERTANDA TANGAN & BUKTI PEMBAYARAN (POIN 2) */}
       {mouUploadModalOpen && activeDetailNaskah && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '20px' }}
           onClick={() => setMouUploadModalOpen(false)}
         >
           <form
             onSubmit={handleConfirmUploadMou}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '520px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '650px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
@@ -1710,11 +1710,11 @@ export default function AuthorPortal() {
       {/* MODAL 4: PRATINJAU DRAFT LAYOUT & COVER */}
       {previewDraftModal && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '20px' }}
           onClick={() => setPreviewDraftModal(null)}
         >
           <div
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '520px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '620px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1773,30 +1773,30 @@ export default function AuthorPortal() {
       {/* MODAL 5: AJUKAN REVISI DRAFT */}
       {revisiModalOpen && activeDetailNaskah && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '20px' }}
           onClick={() => setRevisiModalOpen(false)}
         >
           <form
             onSubmit={handleConfirmRevisi}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '620px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-              <h3 style={{ margin: 0 }}>Ajukan Catatan Revisi Draft</h3>
+              <h3 style={{ margin: 0, fontSize: '18px' }}>Ajukan Catatan Revisi Draft</h3>
               <button type="button" style={modalCloseBtnStyle} aria-label="Tutup" onClick={() => setRevisiModalOpen(false)}>✕</button>
             </div>
-            <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 12px' }}>
+            <p style={{ fontSize: '13.5px', color: '#475569', margin: '10px 0 14px', lineHeight: 1.55 }}>
               Tuliskan detail bagian layout atau cover yang perlu diperbaiki pada naskah <b>{activeDetailNaskah.judul}</b>:
             </p>
             <textarea
-              rows="4"
+              rows="5"
               required
-              style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+              style={{ width: '100%', minHeight: '120px', padding: '10px 13px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px', lineHeight: 1.55, resize: 'vertical', boxSizing: 'border-box' }}
               placeholder="Contoh: Mohon perbaiki penomoran halaman pada Bab 3 dan subjudul cover..."
               value={catatanRevisiText}
               onChange={(e) => setCatatanRevisiText(e.target.value)}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button type="button" className="btn-sec" onClick={() => setRevisiModalOpen(false)}>Batal</button>
               <button type="submit" className="btn-action-warn" disabled={actionLoading}>
                 {actionLoading ? 'Mengirim...' : 'Kirim Catatan Revisi'}
@@ -1809,19 +1809,19 @@ export default function AuthorPortal() {
       {/* MODAL 6: UNGGAH BUKTI PEMBAYARAN */}
       {paymentModalOpen && activeDetailNaskah && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '20px' }}
           onClick={() => setPaymentModalOpen(false)}
         >
           <form
             onSubmit={handleConfirmUploadPayment}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '600px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-              <h3 style={{ margin: 0 }}>Unggah Bukti Pembayaran Administrasi</h3>
+              <h3 style={{ margin: 0, fontSize: '18px' }}>Unggah Bukti Pembayaran Administrasi</h3>
               <button type="button" style={modalCloseBtnStyle} aria-label="Tutup" onClick={() => setPaymentModalOpen(false)}>✕</button>
             </div>
-            <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 14px' }}>
+            <p style={{ fontSize: '13.5px', color: '#475569', margin: '10px 0 14px', lineHeight: 1.55 }}>
               Naskah: <b>{activeDetailNaskah.judul}</b> ({activeDetailNaskah.kode_referensi})
             </p>
             <input
@@ -1830,7 +1830,7 @@ export default function AuthorPortal() {
               required
               onChange={(e) => setSelectedPaymentFile(e.target.files?.[0] || null)}
             />
-            <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '6px' }}>
+            <small style={{ display: 'block', color: '#64748b', fontSize: '12px', marginTop: '6px' }}>
               Format yang didukung: <b>.pdf, .jpg, .jpeg, .png</b> · Maksimal <b>10 MB</b>
             </small>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
@@ -1846,12 +1846,12 @@ export default function AuthorPortal() {
       {/* MODAL 7: UNGGAH ULANG NASKAH PERBAIKAN AWAL */}
       {reuploadModalOpen && activeDetailNaskah && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1150, padding: '20px' }}
           onClick={() => setReuploadModalOpen(false)}
         >
           <form
             onSubmit={handleConfirmReuploadInitial}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '620px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>

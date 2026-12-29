@@ -49,6 +49,7 @@ export default function AdminPortal() {
   const [catalogEditModalOpen, setCatalogEditModalOpen] = useState(false);
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [docPreview, setDocPreview] = useState(null);
 
   // Form edit catalog
   const [editCover, setEditCover] = useState('');
@@ -57,6 +58,24 @@ export default function AdminPortal() {
   const [editPublished, setEditPublished] = useState(true);
 
   const mainRef = useRef(null);
+  const activeBlobUrlRef = useRef(null);
+
+  const closeDocPreview = () => {
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
+    }
+    setDocPreview(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (activeBlobUrlRef.current) {
+        URL.revokeObjectURL(activeBlobUrlRef.current);
+        activeBlobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   // Sinkronkan panel detail kanan secara otomatis saat daftar naskah diperbarui
   useEffect(() => {
@@ -210,26 +229,87 @@ export default function AdminPortal() {
     );
   };
 
-  const handleOpenPrivateDoc = async (folder, filename, naskahId, fallbackLabel) => {
+  const escapeHtml = (val) =>
+    String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const handleOpenPrivateDoc = async (folder, filename, naskahId, fallbackLabel, options = {}) => {
     if (!filename) {
       showToast(`Berkas ${fallbackLabel} belum tersedia.`);
       return;
     }
+    const cleanName = filename.split('/').pop();
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
+    }
+    setDocPreview({
+      loading: true,
+      title: fallbackLabel || 'Pratinjau Dokumen',
+      filename: cleanName,
+      kind: null,
+      blobUrl: null,
+      htmlContent: null,
+      error: null,
+    });
+
     try {
-      const cleanName = filename.split('/').pop();
-      const res = await api.getSignedUrl(folder, cleanName, naskahId);
-      const targetUrl = res?.signed_url || res?.url;
-      if (targetUrl) {
-        const fullUrl = targetUrl.startsWith('http')
-          ? targetUrl
-          : `${(import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace('/api/v1', '')}${targetUrl}`;
-        window.open(fullUrl, '_blank', 'noopener,noreferrer');
+      const res = options.isPublic
+        ? await api.fetchPublicFile(folder, cleanName)
+        : await api.fetchPrivatePreview(folder, cleanName, naskahId);
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      const lowerName = cleanName.toLowerCase();
+
+      if (contentType.includes('text/html')) {
+        const htmlText = await res.text();
+        setDocPreview({
+          loading: false,
+          title: fallbackLabel || 'Pratinjau Dokumen',
+          filename: cleanName,
+          kind: 'html',
+          blobUrl: null,
+          htmlContent: htmlText,
+          error: null,
+        });
         return;
       }
-    } catch {
-      // Fallback info nama berkas
+
+      const rawBlob = await res.blob();
+      const isImage =
+        contentType.startsWith('image/') ||
+        /\.(png|jpe?g|webp|gif)$/i.test(lowerName);
+      const isPdf = contentType.includes('pdf') || lowerName.endsWith('.pdf');
+      const typedBlob =
+        isPdf && !rawBlob.type.includes('pdf')
+          ? new Blob([rawBlob], { type: 'application/pdf' })
+          : rawBlob;
+      const blobUrl = URL.createObjectURL(typedBlob);
+      activeBlobUrlRef.current = blobUrl;
+
+      setDocPreview({
+        loading: false,
+        title: fallbackLabel || 'Pratinjau Dokumen',
+        filename: cleanName,
+        kind: isImage ? 'image' : 'pdf',
+        blobUrl,
+        htmlContent: null,
+        error: null,
+      });
+    } catch (err) {
+      setDocPreview({
+        loading: false,
+        title: fallbackLabel || 'Pratinjau Dokumen',
+        filename: cleanName,
+        kind: 'error',
+        blobUrl: null,
+        htmlContent: null,
+        error: err.message || `Gagal memuat pratinjau ${fallbackLabel}.`,
+      });
     }
-    showToast(`Membuka berkas: ${filename}`);
   };
 
   const handleOpenMouTemplatePrint = (manuscript) => {
@@ -241,18 +321,23 @@ export default function AdminPortal() {
     const tahun = now.getFullYear();
     const logoPnbUrl = `${window.location.origin}/pnb-logo.png`;
     const logoPnbPressUrl = `${window.location.origin}/pnb-press-logo.jpg`;
-    const penulisNama = manuscript.nama_penulis_utama || 'Nama Penulis';
-    const identitas = manuscript.nomor_identitas_penulis || '-';
-    const jurusanNama = getJurusanNama(manuscript.id_jurusan);
+    const penulisNama = escapeHtml(manuscript.nama_penulis_utama || 'Nama Penulis');
+    const penulisNamaUpper = escapeHtml((manuscript.nama_penulis_utama || 'Nama Penulis').toUpperCase());
+    const identitas = escapeHtml(manuscript.nomor_identitas_penulis || '-');
+    const jurusanNama = escapeHtml(getJurusanNama(manuscript.id_jurusan));
+    const kodeRef = escapeHtml(manuscript.kode_referensi || '-');
+    const judulEsc = escapeHtml(manuscript.judul || '-');
+    const kategoriPenulis = escapeHtml(manuscript.kategori_penulis || 'Penulis');
+    const kategoriBuku = escapeHtml(manuscript.kategori_buku || '-');
 
     const html = `<!doctype html>
 <html lang="id">
 <head>
   <meta charset="utf-8" />
-  <title>Nota Kesepahaman PNB Press - ${manuscript.kode_referensi}</title>
+  <title>Nota Kesepahaman PNB Press - ${kodeRef}</title>
   <style>
-    @page { size: A4; margin: 20mm 22mm; }
-    body { font-family: 'Times New Roman', Times, serif; max-width: 720px; margin: 28px auto; color: #111827; line-height: 1.55; padding: 0 18px; font-size: 12pt; }
+    body { font-family: 'Times New Roman', Times, serif; background: #e2e8f0; margin: 0; padding: 20px; color: #111827; line-height: 1.55; font-size: 12pt; }
+    .paper { max-width: 760px; margin: 0 auto; background: #ffffff; padding: 36px 44px; border-radius: 8px; box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08); }
     .center { text-align: center; }
     .mou-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
     .logo-pnb { width: 92px; height: 92px; object-fit: contain; flex-shrink: 0; }
@@ -270,113 +355,116 @@ export default function AdminPortal() {
     .sig { display: flex; justify-content: space-between; margin-top: 34px; font-size: 11.5pt; }
     .sig > div { width: 46%; text-align: center; }
     .sig-space { height: 72px; }
-    @media print { .no-print { display: none; } body { margin: 0; padding: 0; } }
   </style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom:20px;padding:10px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-family:sans-serif;font-size:13px;">
-    Gunakan <b>Ctrl + P → Save as PDF</b> untuk menyimpan Nota Kesepahaman ini sebagai file PDF.
-    <button onclick="window.print()" style="margin-left:12px;padding:6px 14px;border-radius:6px;border:0;background:#1e3a8a;color:#fff;font-weight:600;cursor:pointer;">Cetak / Simpan PDF</button>
-  </div>
-
-  <div class="mou-header">
-    <img src="${logoPnbUrl}" alt="Politeknik Negeri Bali" class="logo-pnb" />
-    <div class="header-center">
-      <div class="title">NOTA KESEPAHAMAN</div>
-      <div class="sub-hd">
-        ANTARA<br/>
-        POLITEKNIK NEGERI BALI<br/>
-        DENGAN<br/>
-        ${penulisNama.toUpperCase()}<br/>
-        TENTANG<br/>
-        PENERBITAN BUKU &amp; TRI DHARMA PERGURUAN TINGGI
+  <div class="paper">
+    <div class="mou-header">
+      <img src="${logoPnbUrl}" alt="Politeknik Negeri Bali" class="logo-pnb" />
+      <div class="header-center">
+        <div class="title">NOTA KESEPAHAMAN</div>
+        <div class="sub-hd">
+          ANTARA<br/>
+          POLITEKNIK NEGERI BALI<br/>
+          DENGAN<br/>
+          ${penulisNamaUpper}<br/>
+          TENTANG<br/>
+          PENERBITAN BUKU &amp; TRI DHARMA PERGURUAN TINGGI
+        </div>
+      </div>
+      <img src="${logoPnbPressUrl}" alt="PNB Press" class="logo-pnb-press" />
+    </div>
+    <div class="center">
+      <div class="nomor-box">
+        <div>Nomor PNB : ${kodeRef}/PL8/HK/${tahun}</div>
+        <div>Nomor Mitra : ..............................</div>
       </div>
     </div>
-    <img src="${logoPnbPressUrl}" alt="PNB Press" class="logo-pnb-press" />
-  </div>
-  <div class="center">
-    <div class="nomor-box">
-      <div>Nomor PNB : ${manuscript.kode_referensi}/PL8/HK/${tahun}</div>
-      <div>Nomor Mitra : ..............................</div>
-    </div>
-  </div>
 
-  <p>
-    Pada hari ini <b>${hari}</b> tanggal <b>${tanggal}</b> bulan <b>${bulan}</b> tahun <b>${tahun}</b> bertempat di Badung, kami yang bertandatangan di bawah ini:
-  </p>
+    <p>
+      Pada hari ini <b>${hari}</b> tanggal <b>${tanggal}</b> bulan <b>${bulan}</b> tahun <b>${tahun}</b> bertempat di Badung, kami yang bertandatangan di bawah ini:
+    </p>
 
-  <table class="pihak">
-    <tr>
-      <td class="nama">Prof. I Dewa Made Cipta Santosa, ST, M.Sc., Ph.D.</td>
-      <td class="sep">:</td>
-      <td>
-        Selaku Direktur dalam hal ini bertindak dalam jabatannya tersebut berdasarkan Surat Keputusan Menteri Pendidikan Tinggi, Sains, dan Teknologi Republik Indonesia No. 199/M/KEP/2026, tentang Pengangkatan Direktur Politeknik Negeri Bali Tahun 2026-2030, ditetapkan di Jakarta pada tanggal 8 September 2026, yang berkedudukan di Kampus Bukit Jimbaran, Kuta Selatan selanjutnya disebut sebagai <b>PIHAK KESATU</b>.
-      </td>
-    </tr>
-    <tr>
-      <td class="nama">${penulisNama}</td>
-      <td class="sep">:</td>
-      <td>
-        Selaku Penulis Utama (${manuscript.kategori_penulis || 'Penulis'}, No. Identitas: ${identitas}), yang berkedudukan/berasal dari ${jurusanNama}, selanjutnya disebut <b>PIHAK KEDUA</b>.
-      </td>
-    </tr>
-  </table>
+    <table class="pihak">
+      <tr>
+        <td class="nama">Prof. I Dewa Made Cipta Santosa, ST, M.Sc., Ph.D.</td>
+        <td class="sep">:</td>
+        <td>
+          Selaku Direktur dalam hal ini bertindak dalam jabatannya tersebut berdasarkan Surat Keputusan Menteri Pendidikan Tinggi, Sains, dan Teknologi Republik Indonesia No. 199/M/KEP/2026, tentang Pengangkatan Direktur Politeknik Negeri Bali Tahun 2026-2030, ditetapkan di Jakarta pada tanggal 8 September 2026, yang berkedudukan di Kampus Bukit Jimbaran, Kuta Selatan selanjutnya disebut sebagai <b>PIHAK KESATU</b>.
+        </td>
+      </tr>
+      <tr>
+        <td class="nama">${penulisNama}</td>
+        <td class="sep">:</td>
+        <td>
+          Selaku Penulis Utama (${kategoriPenulis}, No. Identitas: ${identitas}), yang berkedudukan/berasal dari ${jurusanNama}, selanjutnya disebut <b>PIHAK KEDUA</b>.
+        </td>
+      </tr>
+    </table>
 
-  <p>
-    Selanjutnya <b>PIHAK KESATU</b> dan <b>PIHAK KEDUA</b> secara bersama-sama disebut <b>PARA PIHAK</b>, sepakat untuk mengadakan Nota Kesepahaman dengan ketentuan sebagai berikut:
-  </p>
+    <p>
+      Selanjutnya <b>PIHAK KESATU</b> dan <b>PIHAK KEDUA</b> secara bersama-sama disebut <b>PARA PIHAK</b>, sepakat untuk mengadakan Nota Kesepahaman dengan ketentuan sebagai berikut:
+    </p>
 
-  <div class="pasal-hd">Pasal 1<br/>TUJUAN</div>
-  <p>
-    PARA PIHAK akan saling membantu dalam memajukan kerja sama berdasarkan Nota Kesepahaman ini sesuai dengan sumber daya yang tersedia tanpa mengganggu pelaksanaan fungsi kelembagaan masing-masing.
-  </p>
+    <div class="pasal-hd">Pasal 1<br/>TUJUAN</div>
+    <p>
+      PARA PIHAK akan saling membantu dalam memajukan kerja sama berdasarkan Nota Kesepahaman ini sesuai dengan sumber daya yang tersedia tanpa mengganggu pelaksanaan fungsi kelembagaan masing-masing.
+    </p>
 
-  <div class="pasal-hd">Pasal 2<br/>RUANG LINGKUP</div>
-  <p>
-    PIHAK KESATU dan PIHAK KEDUA sepakat untuk melaksanakan kerja sama dalam Tri Dharma Perguruan Tinggi melalui penerbitan naskah buku berjudul <b>&ldquo;${manuscript.judul || '-'}&rdquo;</b> (Kode Referensi: <b>${manuscript.kode_referensi}</b>, Kategori: ${manuscript.kategori_buku || '-'}) melalui unit penerbitan PNB Press Politeknik Negeri Bali.
-  </p>
+    <div class="pasal-hd">Pasal 2<br/>RUANG LINGKUP</div>
+    <p>
+      PIHAK KESATU dan PIHAK KEDUA sepakat untuk melaksanakan kerja sama dalam Tri Dharma Perguruan Tinggi melalui penerbitan naskah buku berjudul <b>&ldquo;${judulEsc}&rdquo;</b> (Kode Referensi: <b>${kodeRef}</b>, Kategori: ${kategoriBuku}) melalui unit penerbitan PNB Press Politeknik Negeri Bali.
+    </p>
 
-  <div class="pasal-hd">Pasal 3<br/>PELAKSANAAN</div>
-  <p>
-    1) Pelaksanaan kerja sama dan bentuk kegiatan serta pembiayaan yang terkait akan dituangkan secara rinci ke dalam perjanjian tersendiri / ketentuan SOP penerbitan PNB Press.
-  </p>
-  <p>
-    2) PARA PIHAK berkomitmen melaksanakan Nota Kesepahaman ini dan perjanjian pelaksanaannya dengan menjunjung tinggi prinsip integritas, transparansi, dan akuntabilitas serta mematuhi ketentuan peraturan perundang-undangan. Dalam pelaksanaannya, PARA PIHAK sepakat untuk mencegah praktik korupsi, suap, dan gratifikasi yang bertentangan dengan ketentuan peraturan perundang-undangan, serta menghindari dan mengelola benturan kepentingan.
-  </p>
+    <div class="pasal-hd">Pasal 3<br/>PELAKSANAAN</div>
+    <p>
+      1) Pelaksanaan kerja sama dan bentuk kegiatan serta pembiayaan yang terkait akan dituangkan secara rinci ke dalam perjanjian tersendiri / ketentuan SOP penerbitan PNB Press.
+    </p>
+    <p>
+      2) PARA PIHAK berkomitmen melaksanakan Nota Kesepahaman ini dan perjanjian pelaksanaannya dengan menjunjung tinggi prinsip integritas, transparansi, dan akuntabilitas serta mematuhi ketentuan peraturan perundang-undangan. Dalam pelaksanaannya, PARA PIHAK sepakat untuk mencegah praktik korupsi, suap, dan gratifikasi yang bertentangan dengan ketentuan peraturan perundang-undangan, serta menghindari dan mengelola benturan kepentingan.
+    </p>
 
-  <div class="pasal-hd">Pasal 4<br/>JANGKA WAKTU</div>
-  <p>
-    Nota Kesepahaman ini berlaku untuk jangka waktu <b>1 (Satu) Tahun</b> terhitung sejak ditandatangani dan dapat diperpanjang berdasarkan kesepakatan PARA PIHAK.
-  </p>
+    <div class="pasal-hd">Pasal 4<br/>JANGKA WAKTU</div>
+    <p>
+      Nota Kesepahaman ini berlaku untuk jangka waktu <b>1 (Satu) Tahun</b> terhitung sejak ditandatangani dan dapat diperpanjang berdasarkan kesepakatan PARA PIHAK.
+    </p>
 
-  <div class="pasal-hd">Pasal 5<br/>PENUTUP</div>
-  <p>
-    Demikian Nota Kesepahaman ini dibuat dan ditandatangani pada hari <b>${hari}</b>, tanggal <b>${tanggal}</b> bulan <b>${bulan}</b> tahun <b>${tahun}</b> bertempat di Badung sebagaimana disebutkan pada awal Nota Kesepahaman ini, dibuat dalam rangkap 2 (dua), masing-masing sama ketentuannya, bermeterai cukup dan memiliki kekuatan hukum yang sama.
-  </p>
+    <div class="pasal-hd">Pasal 5<br/>PENUTUP</div>
+    <p>
+      Demikian Nota Kesepahaman ini dibuat dan ditandatangani pada hari <b>${hari}</b>, tanggal <b>${tanggal}</b> bulan <b>${bulan}</b> tahun <b>${tahun}</b> bertempat di Badung sebagaimana disebutkan pada awal Nota Kesepahaman ini, dibuat dalam rangkap 2 (dua), masing-masing sama ketentuannya, bermeterai cukup dan memiliki kekuatan hukum yang sama.
+    </p>
 
-  <div class="sig">
-    <div>
-      <b>PIHAK KESATU,</b><br/>
-      Direktur Politeknik Negeri Bali
-      <div class="sig-space"></div>
-      <b><u>Prof. I Dewa Made Cipta Santosa, ST, M.Sc., Ph.D.</u></b>
-    </div>
-    <div>
-      <b>PIHAK KEDUA,</b><br/>
-      Penulis Utama
-      <div class="sig-space"></div>
-      <b><u>${penulisNama}</u></b>
+    <div class="sig">
+      <div>
+        <b>PIHAK KESATU,</b><br/>
+        Direktur Politeknik Negeri Bali
+        <div class="sig-space"></div>
+        <b><u>Prof. I Dewa Made Cipta Santosa, ST, M.Sc., Ph.D.</u></b>
+      </div>
+      <div>
+        <b>PIHAK KEDUA,</b><br/>
+        Penulis Utama
+        <div class="sig-space"></div>
+        <b><u>${penulisNama}</u></b>
+      </div>
     </div>
   </div>
 </body>
 </html>`;
-    const win = window.open('', '_blank', 'width=880,height=760');
-    if (win) {
-      win.document.write(html);
-      win.document.close();
-    } else {
-      showToast('Izinkan pop-up browser untuk melihat preview Nota Kesepahaman.');
+
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
     }
+    setDocPreview({
+      loading: false,
+      title: 'Pratinjau Template Nota Kesepahaman (MoU)',
+      filename: `Template_MoU_${manuscript.kode_referensi || 'PNB'}.html`,
+      kind: 'html',
+      blobUrl: null,
+      htmlContent: html,
+      error: null,
+    });
   };
 
   // Handler Kirim Permintaan Revisi Berkas Awal ke Penulis (dengan animasi & sinkronisasi)
@@ -849,8 +937,7 @@ export default function AdminPortal() {
                   style={{
                     position: 'fixed',
                     inset: 0,
-                    background: 'rgba(15, 23, 42, 0.55)',
-                    backdropFilter: 'blur(2px)',
+                    background: 'rgba(15, 23, 42, 0.58)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -863,13 +950,13 @@ export default function AdminPortal() {
                     style={{
                       background: '#fff',
                       border: '1px solid #cbd5e1',
-                      borderRadius: '16px',
-                      padding: '22px 24px',
+                      borderRadius: '18px',
+                      padding: '26px 28px',
                       width: '100%',
-                      maxWidth: '680px',
-                      maxHeight: '88vh',
+                      maxWidth: '760px',
+                      maxHeight: '90vh',
                       overflowY: 'auto',
-                      boxShadow: '0 24px 48px -12px rgba(15, 23, 42, 0.28)',
+                      boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.26)',
                     }}
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -930,14 +1017,14 @@ export default function AdminPortal() {
                         onClick={() => handleOpenPrivateDoc('naskah', selectedManuscript.file_naskah_mentah, selectedManuscript.id, 'Naskah Mentah')}
                         style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', cursor: 'pointer', color: '#1e3a8a', fontWeight: '600' }}
                       >
-                        Unduh Naskah
+                        Lihat Naskah
                       </button>
                       <button
                         type="button"
                         onClick={() => setDetailModalOpen(true)}
                         style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '2px 8px', fontSize: '11px', cursor: 'pointer', color: '#1e3a8a', fontWeight: '600' }}
                       >
-                        Detail & Berkas Lengkap
+                        Detail &amp; Berkas Lengkap
                       </button>
                     </div>
                   </div>
@@ -1094,8 +1181,28 @@ export default function AdminPortal() {
                           cursor: 'pointer'
                         }}
                       >
-                        ⬇ Unduh MoU TTD Penulis
+                        Lihat MoU TTD Penulis
                       </button>
+                      {selectedManuscript.file_mou_admin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleOpenPrivateDoc('mou', selectedManuscript.file_mou_admin, selectedManuscript.id, 'Template MoU Admin')
+                          }
+                          style={{
+                            background: '#ffffff',
+                            color: '#334155',
+                            border: '1px solid #cbd5e1',
+                            padding: '8px 12px',
+                            borderRadius: '7px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          Lihat Template MoU Admin
+                        </button>
+                      )}
                       {selectedManuscript.file_bukti_bayar && (
                         <button
                           type="button"
@@ -1113,7 +1220,7 @@ export default function AdminPortal() {
                             cursor: 'pointer'
                           }}
                         >
-                          ⬇ Lihat Bukti Transfer ({selectedManuscript.file_bukti_bayar})
+                          Lihat Bukti Transfer ({selectedManuscript.file_bukti_bayar})
                         </button>
                       )}
                       <button
@@ -1399,43 +1506,43 @@ export default function AdminPortal() {
       {/* MODAL 1: MINTA REVISI BERKAS AWAL */}
       {initialRevisionModalOpen && selectedManuscript && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '20px' }}
           onClick={() => !sendingRevision && setInitialRevisionModalOpen(false)}
         >
           <form
             onSubmit={handleSubmitInitialRevision}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px', boxShadow: '0 20px 40px rgba(15, 23, 42, 0.2)' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '640px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <h3 style={{ margin: 0, fontSize: '17px', color: '#0f172a' }}>Catatan Perbaikan Berkas Awal</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>Catatan Perbaikan Berkas Awal</h3>
               <button
                 type="button"
                 disabled={sendingRevision}
                 onClick={() => setInitialRevisionModalOpen(false)}
-                style={{ background: 'none', border: 0, fontSize: '16px', cursor: 'pointer', color: '#64748b' }}
+                style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#f1f5f9', border: '1px solid #e2e8f0', fontSize: '15px', fontWeight: 700, cursor: 'pointer', color: '#334155', flexShrink: 0 }}
               >
                 ✕
               </button>
             </div>
-            <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 14px', lineHeight: 1.5 }}>
+            <p style={{ fontSize: '13.5px', color: '#475569', margin: '0 0 14px', lineHeight: 1.55 }}>
               Tuliskan catatan kelengkapan atau perbaikan awal untuk naskah <b>{selectedManuscript.judul}</b> ({selectedManuscript.kode_referensi}) agar dapat dilengkapi oleh Penulis.
             </p>
             <textarea
-              rows="4"
+              rows="5"
               required
               disabled={sendingRevision}
               value={initialRevisionNote}
               onChange={(e) => setInitialRevisionNote(e.target.value)}
               placeholder="Contoh: Mohon lengkapi bagian Daftar Pustaka dan Profil Penulis sesuai standar 6 komponen buku PNB Press."
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
+              style={{ width: '100%', minHeight: '120px', padding: '10px 13px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px', lineHeight: 1.55, outline: 'none', resize: 'vertical', boxSizing: 'border-box' }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
               <button
                 type="button"
                 disabled={sendingRevision}
                 onClick={() => setInitialRevisionModalOpen(false)}
-                style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 600, fontSize: '12.5px', cursor: 'pointer' }}
+                style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}
               >
                 Batal
               </button>
@@ -1449,7 +1556,7 @@ export default function AdminPortal() {
                   background: '#1e3a8a',
                   color: '#fff',
                   fontWeight: 600,
-                  fontSize: '12.5px',
+                  fontSize: '13px',
                   cursor: sendingRevision ? 'wait' : 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1468,26 +1575,26 @@ export default function AdminPortal() {
       {/* MODAL 2: SETUJUI & TEMPLATE / UNGGAH MOU (POIN 4) */}
       {mouModalOpen && selectedManuscript && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '20px' }}
           onClick={() => !uploadingMou && setMouModalOpen(false)}
         >
           <form
             onSubmit={handleConfirmApproveMou}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '520px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '660px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-              <h3 style={{ margin: 0 }}>Setujui Kelayakan &amp; Siapkan MoU Resmi</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>Setujui Kelayakan &amp; Siapkan MoU Resmi</h3>
               <button
                 type="button"
                 disabled={uploadingMou}
                 onClick={() => setMouModalOpen(false)}
-                style={{ width: '32px', height: '32px', borderRadius: '8px', background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#334155', fontWeight: 700, cursor: 'pointer' }}
+                style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#334155', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
               >
                 ✕
               </button>
             </div>
-            <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 14px' }}>
+            <p style={{ fontSize: '13.5px', color: '#475569', margin: '0 0 14px', lineHeight: 1.5 }}>
               Naskah: <b>{selectedManuscript.judul}</b> ({selectedManuscript.kode_referensi})
             </p>
 
@@ -1496,9 +1603,9 @@ export default function AdminPortal() {
                 type="button"
                 onClick={() => setMouMode('template')}
                 style={{
-                  padding: '8px 10px',
+                  padding: '9px 12px',
                   borderRadius: '8px',
-                  fontSize: '12px',
+                  fontSize: '12.5px',
                   fontWeight: 700,
                   cursor: 'pointer',
                   border: mouMode === 'template' ? '1.5px solid #1e3a8a' : '1px solid #cbd5e1',
@@ -1512,9 +1619,9 @@ export default function AdminPortal() {
                 type="button"
                 onClick={() => setMouMode('manual')}
                 style={{
-                  padding: '8px 10px',
+                  padding: '9px 12px',
                   borderRadius: '8px',
-                  fontSize: '12px',
+                  fontSize: '12.5px',
                   fontWeight: 700,
                   cursor: 'pointer',
                   border: mouMode === 'manual' ? '1.5px solid #1e3a8a' : '1px solid #cbd5e1',
@@ -1527,24 +1634,24 @@ export default function AdminPortal() {
             </div>
 
             {mouMode === 'template' ? (
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px', marginBottom: '14px', fontSize: '12.5px', color: '#334155' }}>
-                <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '4px' }}>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px 16px', marginBottom: '14px', fontSize: '13px', color: '#334155' }}>
+                <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
                   Preview Template MoU Otomatis (Terisi Data Naskah)
                 </div>
-                <p style={{ margin: '0 0 10px', color: '#475569', lineHeight: 1.5 }}>
-                  Template otomatis memuat judul, kode referensi, nama penulis (<b>{selectedManuscript.nama_penulis_utama}</b>), dan jurusan. Klik tombol di bawah untuk pratinjau, atau langsung klik <b>Setujui &amp; Kirim MoU</b>.
+                <p style={{ margin: '0 0 12px', color: '#475569', lineHeight: 1.55 }}>
+                  Template otomatis memuat judul, kode referensi, nama penulis (<b>{selectedManuscript.nama_penulis_utama}</b>), dan jurusan. Klik tombol di bawah untuk melihat pratinjau langsung, atau langsung klik <b>Setujui &amp; Kirim MoU</b>.
                 </p>
                 <button
                   type="button"
                   onClick={() => handleOpenMouTemplatePrint(selectedManuscript)}
-                  style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '7px 14px', borderRadius: '7px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                  style={{ background: '#1e3a8a', color: '#fff', border: 0, padding: '8px 16px', borderRadius: '8px', fontSize: '12.5px', fontWeight: 600, cursor: 'pointer' }}
                 >
-                  Preview / Cetak Template MoU (PDF)
+                  Lihat Preview Template MoU
                 </button>
               </div>
             ) : (
               <div>
-                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '6px' }}>
                   Pilih File MoU Revisi Khusus (.pdf) *
                 </label>
                 <input
@@ -1553,7 +1660,7 @@ export default function AdminPortal() {
                   required
                   onChange={(e) => setMouFile(e.target.files?.[0] || null)}
                 />
-                <small style={{ display: 'block', color: '#64748b', fontSize: '11.5px', marginTop: '5px' }}>
+                <small style={{ display: 'block', color: '#64748b', fontSize: '12px', marginTop: '6px' }}>
                   Format wajib: <b>.pdf</b> · Maksimal <b>10 MB</b>
                 </small>
               </div>
@@ -1562,14 +1669,14 @@ export default function AdminPortal() {
               <button
                 type="button"
                 onClick={() => setMouModalOpen(false)}
-                style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}
+                style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={uploadingMou}
-                style={{ padding: '8px 16px', borderRadius: '8px', border: 0, background: '#16a34a', color: '#fff', fontWeight: 600, cursor: 'pointer' }}
+                style={{ padding: '9px 18px', borderRadius: '8px', border: 0, background: '#16a34a', color: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
               >
                 {uploadingMou ? 'Mengunggah...' : 'Setujui & Kirim MoU'}
               </button>
@@ -1581,36 +1688,46 @@ export default function AdminPortal() {
       {/* MODAL 3: VALIDASI PEMBAYARAN */}
       {paymentModalOpen && selectedManuscript && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '20px' }}
           onClick={() => setPaymentModalOpen(false)}
         >
           <form
             onSubmit={handleConfirmValidatePayment}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '460px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '600px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ margin: '0 0 8px' }}>Validasi Pembayaran Administrasi</h3>
-            <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>Validasi Pembayaran Administrasi</h3>
+              <button
+                type="button"
+                onClick={() => setPaymentModalOpen(false)}
+                style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#334155', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+              >
+                ✕
+              </button>
+            </div>
+            <p style={{ fontSize: '13.5px', color: '#475569', margin: '0 0 14px', lineHeight: 1.55 }}>
               Konfirmasi keabsahan bukti transfer untuk naskah <b>{selectedManuscript.judul}</b>.
             </p>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', marginBottom: '12px', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '9px', fontSize: '13px', fontWeight: 600, color: '#0f172a', marginBottom: '14px', cursor: 'pointer', padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
               <input
                 type="checkbox"
                 checked={publishPraIsbn}
                 onChange={(e) => setPublishPraIsbn(e.target.checked)}
+                style={{ width: '16px', height: '16px' }}
               />
               <span>Tayangkan langsung ke Katalog Pra-ISBN publik</span>
             </label>
             <textarea
-              rows="3"
+              rows="4"
               placeholder="Catatan validasi (opsional)..."
               value={paymentNote}
               onChange={(e) => setPaymentNote(e.target.value)}
-              style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
+              style={{ width: '100%', padding: '10px 13px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', lineHeight: 1.5, resize: 'vertical', boxSizing: 'border-box' }}
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-              <button type="button" onClick={() => setPaymentModalOpen(false)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff' }}>Batal</button>
-              <button type="submit" disabled={validatingPayment} style={{ padding: '8px 16px', borderRadius: '8px', border: 0, background: '#16a34a', color: '#fff', fontWeight: 600 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button type="button" onClick={() => setPaymentModalOpen(false)} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+              <button type="submit" disabled={validatingPayment} style={{ padding: '9px 18px', borderRadius: '8px', border: 0, background: '#16a34a', color: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
                 {validatingPayment ? 'Memvalidasi...' : 'Validasi & Ajukan ISBN'}
               </button>
             </div>
@@ -1621,32 +1738,59 @@ export default function AdminPortal() {
       {/* MODAL 4: EDIT KATALOG PRA-ISBN */}
       {catalogEditModalOpen && selectedManuscript && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '20px' }}
           onClick={() => setCatalogEditModalOpen(false)}
         >
           <form
             onSubmit={handleSaveCatalogEdit}
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '480px', width: '100%', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '660px', width: '100%', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ margin: '0 0 12px' }}>Edit Metadata Katalog Buku</h3>
-            <div style={{ display: 'grid', gap: '10px', fontSize: '12.5px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>Edit Metadata Katalog Buku</h3>
+              <button
+                type="button"
+                onClick={() => setCatalogEditModalOpen(false)}
+                style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#334155', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ display: 'grid', gap: '14px', fontSize: '13px' }}>
               <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Harga Buku (Rp)</label>
-                <input type="number" value={editHarga} onChange={(e) => setEditHarga(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+                <label style={{ display: 'block', fontWeight: 600, color: '#0f172a', marginBottom: '6px' }}>Harga Buku (Rp)</label>
+                <input type="number" value={editHarga} onChange={(e) => setEditHarga(e.target.value)} style={{ width: '100%', padding: '10px 13px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px', boxSizing: 'border-box' }} />
               </div>
               <div>
-                <label style={{ display: 'block', fontWeight: 600, marginBottom: '4px' }}>Sinopsis Katalog</label>
-                <textarea rows="3" value={editSinopsis} onChange={(e) => setEditSinopsis(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }} />
+                <label style={{ display: 'block', fontWeight: 600, color: '#0f172a', marginBottom: '6px' }}>Sinopsis Katalog</label>
+                <textarea rows="5" value={editSinopsis} onChange={(e) => setEditSinopsis(e.target.value)} style={{ width: '100%', minHeight: '125px', padding: '10px 13px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px', lineHeight: 1.55, resize: 'vertical', boxSizing: 'border-box' }} />
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                <input type="checkbox" checked={editPublished} onChange={(e) => setEditPublished(e.target.checked)} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', fontWeight: 600, color: '#0f172a' }}>
+                <input type="checkbox" checked={editPublished} onChange={(e) => setEditPublished(e.target.checked)} style={{ width: '16px', height: '16px' }} />
                 <span>Tampilkan di Katalog Publik</span>
               </label>
+              {(selectedManuscript.file_cover_final || selectedManuscript.file_draft_cover) && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                  <span style={{ fontSize: '12.5px', color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    Cover: <b>{selectedManuscript.file_cover_final || selectedManuscript.file_draft_cover}</b>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      selectedManuscript.file_cover_final
+                        ? handleOpenPrivateDoc('cover_final', selectedManuscript.file_cover_final, selectedManuscript.id, 'Cover Final Buku', { isPublic: true })
+                        : handleOpenPrivateDoc('draft', selectedManuscript.file_draft_cover, selectedManuscript.id, 'Draft Cover Buku')
+                    }
+                    style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', padding: '5px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+                  >
+                    Lihat Cover
+                  </button>
+                </div>
+              )}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-              <button type="button" onClick={() => setCatalogEditModalOpen(false)} style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff' }}>Batal</button>
-              <button type="submit" style={{ padding: '8px 16px', borderRadius: '8px', border: 0, background: '#1e3a8a', color: '#fff', fontWeight: 600 }}>Simpan Katalog</button>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '18px' }}>
+              <button type="button" onClick={() => setCatalogEditModalOpen(false)} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+              <button type="submit" style={{ padding: '9px 18px', borderRadius: '8px', border: 0, background: '#1e3a8a', color: '#fff', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>Simpan Katalog</button>
             </div>
           </form>
         </div>
@@ -1655,27 +1799,60 @@ export default function AdminPortal() {
       {/* MODAL 5: DETAIL & AUDIT LOG */}
       {(detailModalOpen || auditModalOpen) && selectedManuscript && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '16px' }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.58)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '20px' }}
           onClick={() => {
             setDetailModalOpen(false);
             setAuditModalOpen(false);
           }}
         >
           <div
-            style={{ background: '#fff', borderRadius: '14px', maxWidth: '620px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: '24px' }}
+            style={{ background: '#fff', borderRadius: '18px', border: '1px solid #e2e8f0', maxWidth: '760px', width: '100%', maxHeight: '88vh', overflowY: 'auto', padding: '26px 28px', boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.24)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0 }}>{selectedManuscript.judul} ({selectedManuscript.kode_referensi})</h3>
-              <button onClick={() => { setDetailModalOpen(false); setAuditModalOpen(false); }} style={{ background: 'none', border: 0, fontSize: '16px', cursor: 'pointer' }}>✕</button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '14px', paddingBottom: '12px', borderBottom: '1px solid #e2e8f0' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>{selectedManuscript.judul} ({selectedManuscript.kode_referensi})</h3>
+              <button
+                type="button"
+                onClick={() => { setDetailModalOpen(false); setAuditModalOpen(false); }}
+                style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#f1f5f9', border: '1px solid #e2e8f0', fontSize: '15px', fontWeight: 700, cursor: 'pointer', color: '#334155', flexShrink: 0 }}
+              >
+                ✕
+              </button>
             </div>
             <div style={{ fontSize: '13px', color: '#334155', display: 'grid', gap: '6px', marginBottom: '16px' }}>
               <div><b>Penulis Utama:</b> {selectedManuscript.nama_penulis_utama}</div>
               <div><b>Jurusan:</b> {getJurusanNama(selectedManuscript.id_jurusan)}</div>
               <div><b>Status:</b> {selectedManuscript.status}</div>
-              <div><b>File Naskah:</b> {selectedManuscript.file_naskah_mentah || '-'}</div>
-              <div><b>File MoU Admin:</b> {selectedManuscript.file_mou_admin || '-'}</div>
-              <div><b>File MoU TTD:</b> {selectedManuscript.file_mou_ttd || '-'}</div>
+              <div style={{ marginTop: '6px', padding: '10px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', display: 'grid', gap: '8px' }}>
+                <b style={{ fontSize: '12.5px', color: '#0f172a' }}>Berkas Terkait (Pratinjau Langsung Tanpa Unduh)</b>
+                {[
+                  { label: 'Naskah Mentah', folder: 'naskah', file: selectedManuscript.file_naskah_mentah, isPublic: false },
+                  { label: 'Template MoU Admin', folder: 'mou', file: selectedManuscript.file_mou_admin, isPublic: false },
+                  { label: 'MoU TTD Penulis', folder: 'mou', file: selectedManuscript.file_mou_ttd, isPublic: false },
+                  { label: 'Bukti Pembayaran', folder: 'bukti_bayar', file: selectedManuscript.file_bukti_bayar, isPublic: false },
+                  { label: 'Draft Layout', folder: 'draft', file: selectedManuscript.file_draft_layout, isPublic: false },
+                  { label: 'Draft Cover', folder: 'draft', file: selectedManuscript.file_draft_cover, isPublic: false },
+                  { label: 'Cover Final', folder: 'cover_final', file: selectedManuscript.file_cover_final, isPublic: true },
+                ].map((docItem) => (
+                  <div key={docItem.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', fontSize: '12px', borderBottom: '1px dashed #e2e8f0', paddingBottom: '6px' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <span style={{ color: '#64748b' }}>{docItem.label}: </span>
+                      <b style={{ color: '#0f172a', wordBreak: 'break-all' }}>{docItem.file || '-'}</b>
+                    </div>
+                    {docItem.file && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenPrivateDoc(docItem.folder, docItem.file, selectedManuscript.id, docItem.label, { isPublic: docItem.isPublic })
+                        }
+                        style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e3a8a', padding: '4px 10px', borderRadius: '6px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
+                      >
+                        Lihat
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
             <h4 style={{ margin: '0 0 8px' }}>Riwayat Status & Audit Log</h4>
             <div style={{ display: 'grid', gap: '8px' }}>
@@ -1686,6 +1863,138 @@ export default function AdminPortal() {
                   {log.diubah_oleh && <small style={{ color: '#64748b' }}>Oleh: {log.diubah_oleh}</small>}
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 6: PRATINJAU DOKUMEN LANGSUNG (HANYA LIHAT TANPA UNDUH) */}
+      {docPreview && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1350,
+            padding: '20px',
+          }}
+          onClick={closeDocPreview}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '1020px',
+              height: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 20px 40px -12px rgba(15, 23, 42, 0.35)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                padding: '14px 18px',
+                borderBottom: '1px solid #e2e8f0',
+                background: '#f8fafc',
+              }}
+            >
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <b style={{ fontSize: '15px', color: '#0f172a' }}>{docPreview.title}</b>
+                  <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: '#eff6ff', color: '#1e3a8a', border: '1px solid #bfdbfe' }}>
+                    Hanya Lihat
+                  </span>
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {docPreview.filename}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeDocPreview}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '8px',
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  color: '#334155',
+                  fontWeight: 700,
+                  fontSize: '12.5px',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                ✕ Tutup
+              </button>
+            </div>
+
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                background: '#e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'auto',
+                padding: docPreview.kind === 'image' ? '16px' : 0,
+              }}
+            >
+              {docPreview.loading && (
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', color: '#334155', fontSize: '13px', fontWeight: 600 }}>
+                  <span className="adm-spinner" />
+                  <span>Memuat pratinjau dokumen...</span>
+                </div>
+              )}
+
+              {!docPreview.loading && docPreview.error && (
+                <div style={{ maxWidth: '460px', background: '#fff', border: '1px solid #fecaca', borderRadius: '12px', padding: '20px', textAlign: 'center', color: '#991b1b', fontSize: '13px' }}>
+                  <b>Tidak Dapat Menampilkan Pratinjau</b>
+                  <p style={{ margin: '8px 0 0', color: '#475569' }}>{docPreview.error}</p>
+                </div>
+              )}
+
+              {!docPreview.loading && !docPreview.error && docPreview.kind === 'image' && docPreview.blobUrl && (
+                <img
+                  src={docPreview.blobUrl}
+                  alt={docPreview.title}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '100%',
+                    objectFit: 'contain',
+                    borderRadius: '8px',
+                    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.16)',
+                    background: '#fff',
+                  }}
+                />
+              )}
+
+              {!docPreview.loading && !docPreview.error && docPreview.kind === 'pdf' && docPreview.blobUrl && (
+                <iframe
+                  src={`${docPreview.blobUrl}#navpanes=0`}
+                  title={docPreview.title}
+                  style={{ width: '100%', height: '100%', border: 0, background: '#fff' }}
+                />
+              )}
+
+              {!docPreview.loading && !docPreview.error && docPreview.kind === 'html' && docPreview.htmlContent && (
+                <iframe
+                  srcDoc={docPreview.htmlContent}
+                  sandbox="allow-same-origin"
+                  title={docPreview.title}
+                  style={{ width: '100%', height: '100%', border: 0, background: '#e2e8f0' }}
+                />
+              )}
             </div>
           </div>
         </div>

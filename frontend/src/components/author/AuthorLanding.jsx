@@ -95,7 +95,7 @@ export default function AuthorLanding() {
 
   useEffect(() => {
     loadPublicCatalog();
-  }, [currentUser?.id, manuscripts.length]);
+  }, [currentUser?.id]);
 
   const categories = [
     "Semua Kategori",
@@ -136,16 +136,33 @@ export default function AuthorLanding() {
   const getJurusanNama = (id) => JURUSAN_LIST.find((j) => j.id === Number(id))?.nama || 'Umum';
 
   useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 10);
+    let rafId = 0;
+    let lastScrolled = window.scrollY > 10;
+    let lastNav = 0;
+
+    const updateScrollState = () => {
+      rafId = 0;
+      const nextScrolled = window.scrollY > 10;
+      if (nextScrolled !== lastScrolled) {
+        lastScrolled = nextScrolled;
+        setScrolled(nextScrolled);
+      }
       let k = 0;
-      ['visi', 'katalog', 'faq'].forEach((id, n) => {
-        const el = document.getElementById(id);
+      const sections = ['visi', 'katalog', 'faq'];
+      for (let n = 0; n < sections.length; n += 1) {
+        const el = document.getElementById(sections[n]);
         if (el && el.getBoundingClientRect().top < 140) k = n + 1;
-      });
-      setActiveNav(k);
+      }
+      if (k !== lastNav) {
+        lastNav = k;
+        setActiveNav(k);
+      }
     };
-    window.addEventListener('scroll', onScroll);
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateScrollState);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
 
     const onClick = () => {
       setAccountOpen(false);
@@ -163,9 +180,10 @@ export default function AuthorLanding() {
     };
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', onResize, { passive: true });
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('click', onClick);
       document.removeEventListener('keydown', onKey);
@@ -928,7 +946,7 @@ export default function AuthorLanding() {
             if (e.target.id === 'modal') setSelectedBook(null);
           }}
         >
-          <div className="mb" style={{ maxWidth: '580px', width: '92%', maxHeight: '88vh', overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          <div className="mb" style={{ maxWidth: '680px', width: '94%', padding: '28px 30px', maxHeight: '90vh', overflowY: 'auto', overscrollBehavior: 'contain' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
               <div>
                 <span style={{ background: '#1e3a8a', color: '#fff', fontSize: '10.5px', fontWeight: '700', padding: '2px 8px', borderRadius: '4px' }}>
